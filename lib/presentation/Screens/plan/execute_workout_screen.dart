@@ -1,13 +1,16 @@
+// 📍 المسار: lib/presentation/Screens/plan/execute_workout_screen.dart
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:confetti/confetti.dart';
 import '../../../data/models/exercise_model.dart';
-import '../../../data/models/workout_plan_model.dart';
+import '../../../data/models/workout_template_model.dart';
 import '../../../data/models/workout_session_model.dart';
 import '../../../Providers/auth_provider.dart';
 import '../../../Providers/workout_provider.dart';
+import '../../../Providers/workout_template_provider.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/Utils/helpers.dart';
@@ -18,9 +21,9 @@ import 'widgets/execute/set_row.dart';
 import 'widgets/execute/workout_progress_bar.dart';
 
 class ExecuteWorkoutScreen extends StatefulWidget {
-  final DayPlan dayPlan;
+  final WorkoutTemplate template; // ⭐ بدل DayPlan
 
-  const ExecuteWorkoutScreen({super.key, required this.dayPlan});
+  const ExecuteWorkoutScreen({super.key, required this.template});
 
   @override
   State<ExecuteWorkoutScreen> createState() => _ExecuteWorkoutScreenState();
@@ -33,9 +36,9 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
   Timer? _restTimer;
   int _restSeconds = 0;
   late ConfettiController _confettiController;
-  String? _draftId; // ⭐ ID الـ Draft الحالي
+  String? _draftId;
   bool _isLoading = true;
-  bool _isResumedSession = false; // ⭐ هل ده استكمال جلسة سابقة؟
+  bool _isResumedSession = false;
 
   @override
   void initState() {
@@ -49,11 +52,9 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
       if (mounted) setState(() {});
     });
 
-    // ⭐ تحقق من وجود Draft بعد ما الـ widget يتبني
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadOrCreateDraft());
   }
 
-  /// ⭐ تحميل Draft موجود أو إنشاء جديد
   Future<void> _loadOrCreateDraft() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final workoutProvider =
@@ -64,19 +65,16 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
       return;
     }
 
-    // تحقق من Draft موجود
     final draft = await workoutProvider.getActiveDraft(
       userId: auth.userId!,
-      workoutName: widget.dayPlan.workoutName,
+      workoutName: widget.template.name,
     );
 
     if (draft != null && mounted) {
-      // ⭐ موجود Draft → كمل منه
       _exercises = _buildLiveExercisesFromDraft(draft);
       _draftId = draft.id;
       _isResumedSession = true;
 
-      // عرض رسالة
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -84,7 +82,7 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
               const Icon(Icons.refresh, color: Colors.white, size: 18),
               const SizedBox(width: 8),
               Text(
-                'تم استرجاع التمرين السابق (${_completedSetsCount} sets محفوظة)',
+                'تم استرجاع التمرين السابق ($_completedSetsCount sets محفوظة)',
                 style: const TextStyle(fontSize: 13),
               ),
             ],
@@ -94,38 +92,33 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
         ),
       );
     } else {
-      // ⭐ ابدأ تمرين جديد
-      _exercises = _buildLiveExercisesFromPlan();
+      _exercises = _buildLiveExercisesFromTemplate();
     }
 
     setState(() => _isLoading = false);
   }
 
-  /// ⭐ بناء التمارين من Draft موجود
   List<LiveExercise> _buildLiveExercisesFromDraft(WorkoutSession draft) {
-    return widget.dayPlan.exercises.map((planned) {
-      // ابحث عن التمرين في الـ Draft
+    return widget.template.exercises.map((templateEx) {
       final draftExercise = draft.exercises.firstWhere(
-            (e) => e.exerciseName == planned.exerciseName,
+            (e) => e.exerciseName == templateEx.exerciseName,
         orElse: () => ExerciseLog(
-          id: planned.id,
-          exerciseName: planned.exerciseName,
-          muscleGroup: planned.muscleGroup,
+          id: templateEx.id,
+          exerciseName: templateEx.exerciseName,
+          muscleGroup: templateEx.muscleGroup,
           sets: [],
         ),
       );
 
-      // ابني الـ LiveExercise
-      final liveSets = List.generate(planned.targetSets, (i) {
+      final liveSets = List.generate(templateEx.targetSets, (i) {
         final setNumber = i + 1;
 
-        // تحقق إذا كان الـ set مسجل في الـ Draft
         final savedSet = draftExercise.sets.firstWhere(
               (s) => s.setNumber == setNumber,
           orElse: () => ExerciseSet(
             setNumber: setNumber,
-            weight: planned.targetWeight,
-            reps: planned.targetReps,
+            weight: templateEx.targetWeight,
+            reps: templateEx.targetReps,
           ),
         );
 
@@ -137,39 +130,38 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
           setNumber: setNumber,
           weight: savedSet.weight,
           reps: savedSet.reps,
-          isCompleted: isCompleted, // ⭐ يكمل من حيث وقف
+          isCompleted: isCompleted,
         );
       });
 
       return LiveExercise(
-        id: planned.id,
-        exerciseName: planned.exerciseName,
-        muscleGroup: planned.muscleGroup,
-        lastWeight: planned.lastWeight,
+        id: templateEx.id,
+        exerciseName: templateEx.exerciseName,
+        muscleGroup: templateEx.muscleGroup,
+        lastWeight: templateEx.lastWeight,
         sets: liveSets,
       );
     }).toList();
   }
 
-  /// بناء التمارين من الخطة (تمرين جديد)
-  List<LiveExercise> _buildLiveExercisesFromPlan() {
-    return widget.dayPlan.exercises.map((planned) {
-      final hasLastPerformance = planned.lastSetsPerformance != null &&
-          planned.lastSetsPerformance!.isNotEmpty;
+  List<LiveExercise> _buildLiveExercisesFromTemplate() {
+    return widget.template.exercises.map((templateEx) {
+      final hasLastPerformance = templateEx.lastSetsPerformance != null &&
+          templateEx.lastSetsPerformance!.isNotEmpty;
 
       return LiveExercise(
-        id: planned.id,
-        exerciseName: planned.exerciseName,
-        muscleGroup: planned.muscleGroup,
-        lastWeight: planned.lastWeight,
-        sets: List.generate(planned.targetSets, (i) {
+        id: templateEx.id,
+        exerciseName: templateEx.exerciseName,
+        muscleGroup: templateEx.muscleGroup,
+        lastWeight: templateEx.lastWeight,
+        sets: List.generate(templateEx.targetSets, (i) {
           if (hasLastPerformance) {
-            final lastSet = planned.lastSetsPerformance!.firstWhere(
+            final lastSet = templateEx.lastSetsPerformance!.firstWhere(
                   (s) => s.setNumber == i + 1,
               orElse: () => LastSetPerformance(
                 setNumber: i + 1,
-                weight: planned.targetWeight,
-                reps: planned.targetReps,
+                weight: templateEx.targetWeight,
+                reps: templateEx.targetReps,
               ),
             );
             return LiveSet(
@@ -180,8 +172,8 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
           }
           return LiveSet(
             setNumber: i + 1,
-            weight: planned.targetWeight,
-            reps: planned.targetReps,
+            weight: templateEx.targetWeight,
+            reps: templateEx.targetReps,
           );
         }),
       );
@@ -196,7 +188,6 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
     super.dispose();
   }
 
-  /// ⭐ الحفظ التلقائي - يتنادي بعد كل set
   Future<void> _autoSave() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final workoutProvider =
@@ -204,7 +195,6 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
 
     if (auth.userId == null) return;
 
-    // ابني الـ exercises من الـ completed sets
     final exercises = _exercises
         .map((ex) {
       final completedSets =
@@ -225,22 +215,18 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
         .where((ex) => ex.sets.isNotEmpty)
         .toList();
 
-    if (exercises.isEmpty) {
-      debugPrint('⏭️ No sets to save yet');
-      return;
-    }
+    if (exercises.isEmpty) return;
 
     final duration = DateTime.now().difference(_startTime);
 
     final draftId = await workoutProvider.saveDraftWorkout(
       userId: auth.userId!,
-      workoutName: widget.dayPlan.workoutName,
+      workoutName: widget.template.name,
       exercises: exercises,
       duration: duration,
     );
 
     _draftId = draftId;
-    debugPrint('💾 Auto-saved (draft): $draftId');
   }
 
   void _startRestTimer() {
@@ -282,7 +268,42 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
   int get _totalSetsCount =>
       _exercises.fold<int>(0, (sum, ex) => sum + ex.sets.length);
 
-  /// ⭐ إنهاء التمرين (تحويل من Draft لـ Final)
+  /// ⭐ تحديث آخر أوزان التمارين في القالب
+  Future<void> _updateTemplateLastWeights() async {
+    final templateProvider =
+    Provider.of<WorkoutTemplateProvider>(context, listen: false);
+
+    for (final exercise in _exercises) {
+      final completedSets = exercise.sets.where((s) => s.isCompleted).toList();
+      if (completedSets.isEmpty) continue;
+
+      // أعلى وزن
+      final maxWeight = completedSets
+          .map((s) => s.weight)
+          .reduce((a, b) => a > b ? a : b);
+
+      // آخر set
+      final lastSet = completedSets.last;
+
+      // كل sets الأداء
+      final performance = completedSets
+          .map((s) => LastSetPerformance(
+        setNumber: s.setNumber,
+        weight: s.weight,
+        reps: s.reps,
+      ))
+          .toList();
+
+      await templateProvider.updateLastWeights(
+        templateId: widget.template.id,
+        exerciseName: exercise.exerciseName,
+        lastWeight: maxWeight,
+        lastReps: lastSet.reps,
+        lastSetsPerformance: performance,
+      );
+    }
+  }
+
   Future<void> _finishWorkout() async {
     if (!_hasCompletedSets) {
       HapticHelper.error();
@@ -295,7 +316,6 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
       return;
     }
 
-    // ⭐ تأكيد قبل الإنهاء
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -314,7 +334,7 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'هتنهي تمرين "${widget.dayPlan.workoutName}"؟',
+              'هتنهي تمرين "${widget.template.name}"؟',
               style: const TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 12),
@@ -369,14 +389,18 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
 
     final workoutProvider =
     Provider.of<WorkoutProvider>(context, listen: false);
+    final templateProvider =
+    Provider.of<WorkoutTemplateProvider>(context, listen: false);
 
-    // ⭐ احفظ آخر تحديث
     await _autoSave();
 
-    // ⭐ حول لـ Final
     if (_draftId != null) {
       await workoutProvider.finalizeWorkout(workoutId: _draftId!);
     }
+
+    // ⭐ تحديث القالب
+    await templateProvider.markTemplateUsed(widget.template.id);
+    await _updateTemplateLastWeights();
 
     if (mounted) {
       final duration = DateTime.now().difference(_startTime);
@@ -445,67 +469,69 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
     );
   }
 
+  Color _hexToColor(String hex) {
+    final cleanHex = hex.replaceAll('#', '');
+    return Color(int.parse('FF$cleanHex', radix: 16));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.dayPlan.workoutName)),
+        appBar: AppBar(title: Text(widget.template.name)),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     final elapsed = DateTime.now().difference(_startTime);
+    final templateColor = _hexToColor(widget.template.colorHex);
 
-    return PopScope(
-      canPop: true, // ⭐ يقدر يخرج بدون تأكيد لأن كل حاجة متحفظة
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop && _hasCompletedSets) {
-          // عرض رسالة إن البيانات محفوظة
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('💾 تم حفظ تقدمك تلقائياً'),
-              backgroundColor: AppTheme.primaryColor,
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
-      },
-      child: Stack(
-        children: [
-          Scaffold(
-            appBar: AppBar(
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.dayPlan.workoutName,
-                      overflow: TextOverflow.ellipsis,
+    return Stack(
+      children: [
+        Scaffold(
+          resizeToAvoidBottomInset: true,
+          appBar: AppBar(
+            backgroundColor: templateColor,
+            title: Row(
+              children: [
+                Text(
+                  widget.template.icon,
+                  style: const TextStyle(fontSize: 22),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.template.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                if (_isResumedSession)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(51),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      '🔄 استكمال',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                  if (_isResumedSession)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentOrange.withAlpha(51),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        '🔄 استكمال',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: AppTheme.accentOrange,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              actions: [_buildTimerBadge(elapsed)],
+              ],
             ),
-            body: Column(
+            actions: [_buildTimerBadge(elapsed)],
+            iconTheme: const IconThemeData(color: Colors.white),
+          ),
+          body: SafeArea(
+            child: Column(
               children: [
                 WorkoutProgressBar(
                   completed: _completedSetsCount,
@@ -520,6 +546,8 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
                 Expanded(
                   child: ListView.builder(
                     padding: const EdgeInsets.all(12),
+                    keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: _exercises.length,
                     itemBuilder: (context, index) {
                       return ExerciseExecutionCard(
@@ -528,11 +556,11 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
                         exerciseNumber: index + 1,
                         onSetCompleted: () async {
                           _startRestTimer();
-                          await _autoSave(); // ⭐ حفظ تلقائي
+                          await _autoSave();
                           setState(() {});
                         },
                         onSetUncompleted: () async {
-                          await _autoSave(); // ⭐ حفظ تلقائي
+                          await _autoSave();
                           setState(() {});
                         },
                       );
@@ -541,29 +569,29 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
                 ),
               ],
             ),
-            bottomNavigationBar: _buildFinishButton(),
           ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConfettiWidget(
-              confettiController: _confettiController,
-              blastDirection: math.pi / 2,
-              maxBlastForce: 5,
-              minBlastForce: 2,
-              emissionFrequency: 0.05,
-              numberOfParticles: 50,
-              gravity: 0.1,
-              colors: const [
-                AppTheme.primaryColor,
-                AppTheme.secondaryColor,
-                AppTheme.accentOrange,
-                Colors.amber,
-                Colors.purple,
-              ],
-            ),
+          bottomNavigationBar: _buildFinishButton(templateColor),
+        ),
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConfettiWidget(
+            confettiController: _confettiController,
+            blastDirection: math.pi / 2,
+            maxBlastForce: 5,
+            minBlastForce: 2,
+            emissionFrequency: 0.05,
+            numberOfParticles: 50,
+            gravity: 0.1,
+            colors: const [
+              AppTheme.primaryColor,
+              AppTheme.secondaryColor,
+              AppTheme.accentOrange,
+              Colors.amber,
+              Colors.purple,
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -574,17 +602,17 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withAlpha(51),
+            color: Colors.white.withAlpha(51),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             children: [
-              const Icon(Icons.timer, size: 14, color: AppTheme.primaryColor),
+              const Icon(Icons.timer, size: 14, color: Colors.white),
               const SizedBox(width: 4),
               Text(
                 Helpers.formatTimer(elapsed),
                 style: const TextStyle(
-                  color: AppTheme.primaryColor,
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
@@ -596,7 +624,7 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
     );
   }
 
-  Widget _buildFinishButton() {
+  Widget _buildFinishButton(Color templateColor) {
     return Container(
       padding: const EdgeInsets.all(12),
       color: AppTheme.surfaceColor,
@@ -604,7 +632,6 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ⭐ مؤشر الحفظ التلقائي
             if (_hasCompletedSets)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -635,7 +662,7 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.secondaryColor,
+                backgroundColor: templateColor,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 minimumSize: const Size(double.infinity, 50),
               ),

@@ -5,11 +5,11 @@ import 'database_service.dart';
 
 /// حالة المزامنة
 enum SyncStatus {
-  idle,      // مفيش حاجة بتحصل
-  syncing,   // بيرفع دلوقتي
-  success,   // نجح آخر sync
-  error,     // فشل
-  offline,   // مفيش انترنت
+  idle,
+  syncing,
+  success,
+  error,
+  offline,
 }
 
 /// نتيجة عملية المزامنة
@@ -33,25 +33,6 @@ class SyncResult {
 }
 
 /// خدمة المزامنة - Offline-First
-///
-/// 📋 المنطق:
-/// ════════════════════════════════════════════
-/// 1. كل البيانات بتتحفظ محلياً (SQLite) فوراً
-///    → isSynced = 0 (مترفعتش لسه)
-///
-/// 2. المزامنة بتحصل بشرطين فقط:
-///    ✅ فيه نت
-///    ✅ فيه بيانات معلقة (pendingCount > 0)
-///
-/// 3. المزامنة بتحصل في الحالات دي بس:
-///    📌 لما المستخدم يضيف/يعدل بيانات (incrementPending)
-///    📌 لما النت يرجع بعد انقطاع (auto-recovery)
-///    📌 لما المستخدم يطلب sync يدوي
-///
-/// 4. البيانات في SQLite بتفضل موجودة دايماً
-///    → الـ isSynced flag بس بيتغير من 0 لـ 1
-///    → مفيش حذف للكاش
-/// ════════════════════════════════════════════
 class SyncService extends ChangeNotifier {
   static final SyncService _instance = SyncService._internal();
   factory SyncService() => _instance;
@@ -66,7 +47,10 @@ class SyncService extends ChangeNotifier {
   bool _isOnline = true;
   int _pendingCount = 0;
   String? _currentUserId;
-  bool _isSyncing = false; // قفل لمنع sync متوازي
+  bool _isSyncing = false;
+
+  // ⭐ متغير لتتبع الحالة السابقة (لمنع الـ logs المكررة)
+  bool? _previousOnlineStatus;
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
@@ -77,29 +61,21 @@ class SyncService extends ChangeNotifier {
   bool get isOnline => _isOnline;
   int get pendingCount => _pendingCount;
   bool get hasPending => _pendingCount > 0;
-
-  /// هل ممكن نعمل sync دلوقتي؟
   bool get canSync => _isOnline && hasPending && !_isSyncing;
 
   // ═══════════════════════ Initialization ═══════════════════════
 
-  /// تهيئة الخدمة - استدعيها مرة واحدة لما المستخدم يسجل دخول
   Future<void> initialize(String userId) async {
     _currentUserId = userId;
 
-    // 1. تحقق من الاتصال الحالي
     await _checkConnectivity();
-
-    // 2. احسب البيانات المعلقة
     await _updatePendingCount();
 
-    // 3. راقب تغييرات الاتصال
     _connectivitySub?.cancel();
     _connectivitySub = _connectivity.onConnectivityChanged.listen(
       _handleConnectivityChange,
     );
 
-    // 4. لو فيه نت ومعلقات → sync فوري
     if (canSync) {
       debugPrint('🚀 Initial sync on startup');
       _performSync(silent: true);
@@ -109,45 +85,41 @@ class SyncService extends ChangeNotifier {
         '✅ SyncService initialized for user: $userId | Online: $_isOnline | Pending: $_pendingCount');
   }
 
-  /// التعامل مع تغيير الاتصال
+  /// التعامل مع تغيير الاتصال (مع منع الـ logs المكررة)
   void _handleConnectivityChange(List<ConnectivityResult> results) {
     final wasOffline = !_isOnline;
     _isOnline = !results.contains(ConnectivityResult.none);
 
-    debugPrint(
-        '🌐 Connectivity: ${_isOnline ? "ONLINE ✅" : "OFFLINE ❌"}');
+    // ⭐ طباعة الحالة فقط لو تغيرت
+    if (_previousOnlineStatus != _isOnline) {
+      debugPrint(
+          '🌐 Connectivity: ${_isOnline ? "ONLINE ✅" : "OFFLINE ❌"}');
+      _previousOnlineStatus = _isOnline;
+    }
 
     notifyListeners();
 
-    // 🎯 الشرط: لو رجع النت + فيه بيانات معلقة → sync تلقائي
     if (wasOffline && _isOnline && hasPending) {
       debugPrint('🔄 Internet restored with pending data → auto sync');
       _performSync(silent: true);
     }
   }
 
-  /// تحقق من حالة الاتصال
   Future<void> _checkConnectivity() async {
     final results = await _connectivity.checkConnectivity();
     _isOnline = !results.contains(ConnectivityResult.none);
+    _previousOnlineStatus = _isOnline; // ⭐ تعيين الحالة الأولية
     notifyListeners();
   }
 
   // ═══════════════════════ Public API ═══════════════════════
 
-  /// 📌 استدعيها لما تتسجل/تتعدل بيانات جديدة
-  ///
-  /// المنطق:
-  /// - بتزود الـ pending counter
-  /// - لو فيه نت → بتعمل sync فوري في الخلفية
-  /// - لو مفيش نت → بتستنى لحد ما النت يرجع
   Future<void> notifyDataChanged() async {
     await _updatePendingCount();
 
     debugPrint(
         '📝 Data changed | Online: $_isOnline | Pending: $_pendingCount');
 
-    // الشرطين: فيه نت + فيه pending
     if (canSync) {
       debugPrint('✅ Conditions met → syncing in background');
       _performSync(silent: true);
@@ -160,7 +132,6 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  /// 📌 Sync يدوي بناءً على طلب المستخدم (من زرار مثلاً)
   Future<SyncResult> syncManually() async {
     if (_currentUserId == null) {
       return const SyncResult(
@@ -190,9 +161,7 @@ class SyncService extends ChangeNotifier {
 
   // ═══════════════════════ Core Sync Logic ═══════════════════════
 
-  /// المزامنة الفعلية
   Future<SyncResult> _performSync({required bool silent}) async {
-    // منع sync متوازي
     if (_isSyncing) {
       debugPrint('⏳ Sync already in progress, skipping');
       return const SyncResult(
@@ -219,7 +188,6 @@ class SyncService extends ChangeNotifier {
     int failedItems = 0;
 
     try {
-      // 1️⃣ رفع التمارين المعلقة
       final unsyncedWorkouts =
       await _dbService.getUnsyncedWorkouts(_currentUserId!);
 
@@ -234,7 +202,6 @@ class SyncService extends ChangeNotifier {
         }
       }
 
-      // 2️⃣ رفع الأوزان المعلقة
       final unsyncedWeights =
       await _dbService.getUnsyncedBodyWeights(_currentUserId!);
 
@@ -249,7 +216,6 @@ class SyncService extends ChangeNotifier {
         }
       }
 
-      // 3️⃣ رفع الخطط (الخطط دايماً بترفع كلها)
       final plans = await _dbService.getWeeklyPlan(_currentUserId!);
       for (final plan in plans) {
         try {
@@ -261,7 +227,6 @@ class SyncService extends ChangeNotifier {
         }
       }
 
-      // ✅ نجح
       _lastSyncDate = DateTime.now();
       await _updatePendingCount();
 
@@ -273,7 +238,6 @@ class SyncService extends ChangeNotifier {
 
       _setStatus(SyncStatus.success, message);
 
-      // رجّع الحالة للـ idle بعد 3 ثواني
       Future.delayed(const Duration(seconds: 3), () {
         if (_status == SyncStatus.success) {
           _setStatus(SyncStatus.idle, '');
@@ -305,7 +269,6 @@ class SyncService extends ChangeNotifier {
 
   // ═══════════════════════ Helpers ═══════════════════════
 
-  /// حساب البيانات المعلقة
   Future<void> _updatePendingCount() async {
     if (_currentUserId == null) return;
 
@@ -322,7 +285,6 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  /// تغيير الحالة
   void _setStatus(SyncStatus status, String message) {
     _status = status;
     _lastMessage = message;
@@ -331,7 +293,6 @@ class SyncService extends ChangeNotifier {
 
   // ═══════════════════════ Cleanup ═══════════════════════
 
-  /// تنظيف عند تسجيل الخروج
   void cleanup() {
     _connectivitySub?.cancel();
     _currentUserId = null;
@@ -339,6 +300,7 @@ class SyncService extends ChangeNotifier {
     _lastSyncDate = null;
     _status = SyncStatus.idle;
     _lastMessage = '';
+    _previousOnlineStatus = null;
     notifyListeners();
   }
 

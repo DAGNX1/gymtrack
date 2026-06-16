@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../Providers/auth_provider.dart';
 import '../../../Providers/workout_provider.dart';
-import '../../../Providers/plan_provider.dart';
+import '../../../Providers/workout_template_provider.dart';
 import '../../../data/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/Utils/page_transitions.dart';
@@ -54,16 +54,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final workoutProvider =
       Provider.of<WorkoutProvider>(context, listen: false);
-      final planProvider =
-      Provider.of<PlanProvider>(context, listen: false);
+      final templateProvider =
+      Provider.of<WorkoutTemplateProvider>(context, listen: false);
       final syncService =
       Provider.of<SyncService>(context, listen: false);
 
       await workoutProvider.loadData(auth.userId!);
-      if (mounted) await planProvider.loadWeeklyPlan(auth.userId!);
       if (mounted) {
-        await planProvider.updateLastWeightsFromWorkouts(
-            auth.userId!, workoutProvider.workouts);
+        await templateProvider.loadTemplates(auth.userId!);
       }
       await syncService.initialize(auth.userId!);
     } catch (e) {
@@ -110,11 +108,9 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 10),
-
-                // ⭐ Logo
+                const SizedBox(height: 40),
                 Center(
-                  child: const AppLogo(size: 100)
+                  child: const AppLogo(size: 150)
                       .animate()
                       .scale(
                     duration: 700.ms,
@@ -122,9 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   )
                       .fadeIn(),
                 ),
-                const SizedBox(height: 10),
-
-                // App Name
+                const SizedBox(height: 24),
                 ShaderMask(
                   shaderCallback: (bounds) => const LinearGradient(
                     colors: [
@@ -143,7 +137,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.3),
                 const SizedBox(height: 8),
-
                 const Text(
                   'تابع تطورك في الجيم 💪',
                   textAlign: TextAlign.center,
@@ -153,8 +146,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ).animate().fadeIn(delay: 400.ms),
                 const SizedBox(height: 40),
-
-                // Google Button
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) {
                     return SizedBox(
@@ -203,15 +194,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
                       ),
-                    )
-                        .animate()
-                        .fadeIn(delay: 600.ms)
-                        .slideY(begin: 0.3);
+                    ).animate().fadeIn(delay: 600.ms).slideY(begin: 0.3);
                   },
                 ),
                 const SizedBox(height: 24),
-
-                // Divider
                 Row(
                   children: [
                     Expanded(
@@ -237,8 +223,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ).animate().fadeIn(delay: 800.ms),
                 const SizedBox(height: 24),
-
-                // Email
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -257,8 +241,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                 ).animate().fadeIn(delay: 900.ms).slideX(begin: 0.2),
                 const SizedBox(height: 16),
-
-                // Password
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
@@ -289,8 +271,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                 ).animate().fadeIn(delay: 1000.ms).slideX(begin: 0.2),
                 const SizedBox(height: 8),
-
-                // Forgot Password
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
@@ -306,8 +286,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ).animate().fadeIn(delay: 1100.ms),
                 const SizedBox(height: 16),
-
-                // Error Display
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) {
                     if (auth.error == null) {
@@ -352,8 +330,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     );
                   },
                 ),
-
-                // Login Button
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) {
                     return SizedBox(
@@ -380,14 +356,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(fontSize: 16),
                         ),
                       ),
-                    )
-                        .animate()
-                        .fadeIn(delay: 1200.ms)
-                        .slideY(begin: 0.3);
+                    ).animate().fadeIn(delay: 1200.ms).slideY(begin: 0.3);
                   },
                 ),
                 const SizedBox(height: 24),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -406,9 +378,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       },
                       child: const Text(
                         'سجل دلوقتي',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],

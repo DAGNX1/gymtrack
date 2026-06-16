@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../Providers/auth_provider.dart';
 import '../../Providers/workout_provider.dart';
-import '../../Providers/plan_provider.dart';
+import '../../Providers/workout_template_provider.dart';
 import '../../data/services/preferences_service.dart';
 import '../../data/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -78,21 +78,15 @@ class _SplashScreenState extends State<SplashScreen> {
 
       final workoutProvider =
       Provider.of<WorkoutProvider>(context, listen: false);
-      final planProvider =
-      Provider.of<PlanProvider>(context, listen: false);
+      final templateProvider =
+      Provider.of<WorkoutTemplateProvider>(context, listen: false);
       final syncService =
       Provider.of<SyncService>(context, listen: false);
 
       await workoutProvider.loadData(currentUser.uid);
       if (!mounted) return;
 
-      await planProvider.loadWeeklyPlan(currentUser.uid);
-      if (!mounted) return;
-
-      await planProvider.updateLastWeightsFromWorkouts(
-        currentUser.uid,
-        workoutProvider.workouts,
-      );
+      await templateProvider.loadTemplates(currentUser.uid);
 
       await syncService.initialize(currentUser.uid);
 
@@ -132,7 +126,6 @@ class _SplashScreenState extends State<SplashScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // ⭐ Logo
               const AppLogo(size: 180)
                   .animate()
                   .scale(
@@ -141,7 +134,6 @@ class _SplashScreenState extends State<SplashScreen> {
               )
                   .fadeIn(),
               const SizedBox(height: 32),
-              // App Name
               ShaderMask(
                 shaderCallback: (bounds) => const LinearGradient(
                   colors: [

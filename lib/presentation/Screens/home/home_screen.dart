@@ -3,11 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../Providers/auth_provider.dart';
-import '../../../Providers/plan_provider.dart';
 import '../../../Providers/workout_provider.dart';
 import '../../../Providers/custom_exercises_provider.dart';
+import '../../../Providers/workout_template_provider.dart';
 import '../../../core/Utils/haptic_helper.dart';
-import '../plan/weekly_plan_screen.dart';
+import '../workouts/workouts_screen.dart';
 import 'widgets/dashboard_tab.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -18,7 +18,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0; // ⭐ نبدأ بالـ Home
+  int _currentIndex = 0;
 
   late final List<Widget> _pages;
 
@@ -28,7 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     _pages = [
       DashboardTab(onReload: _loadData),
-      const WeeklyPlanScreen(),
+      const WorkoutsScreen(),
     ];
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
@@ -42,21 +42,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final workoutProvider =
     Provider.of<WorkoutProvider>(context, listen: false);
-    final planProvider =
-    Provider.of<PlanProvider>(context, listen: false);
     final customExercisesProvider =
     Provider.of<CustomExercisesProvider>(context, listen: false);
+    final templateProvider =
+    Provider.of<WorkoutTemplateProvider>(context, listen: false);
 
     await workoutProvider.loadData(auth.userId!);
     if (!mounted) return;
 
-    await planProvider.loadWeeklyPlan(auth.userId!);
-    if (!mounted) return;
-
-    await planProvider.updateLastWeightsFromWorkouts(
-        auth.userId!, workoutProvider.workouts);
-
     await customExercisesProvider.loadExercises(auth.userId!);
+    await templateProvider.loadTemplates(auth.userId!);
   }
 
   void _onTabChanged(int index) {
@@ -81,8 +76,8 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'الرئيسية',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month),
-            label: 'الخطة',
+            icon: Icon(Icons.fitness_center),
+            label: 'التمارين',
           ),
         ],
       ),

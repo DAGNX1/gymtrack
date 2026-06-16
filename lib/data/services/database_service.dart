@@ -1,3 +1,5 @@
+// 📍 المسار: lib/data/services/database_service.dart
+
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -7,6 +9,7 @@ import '../models/workout_session_model.dart';
 import '../models/body_weight_model.dart';
 import '../models/exercise_model.dart';
 import '../models/workout_plan_model.dart';
+import '../models/workout_template_model.dart';
 import '../models/user_model.dart';
 
 class DatabaseService {
@@ -26,7 +29,7 @@ class DatabaseService {
     final path = join(await getDatabasesPath(), 'gymtrack.db');
     return await openDatabase(
       path,
-      version: 11, // ⭐ Version 11 (إضافة isDraft)
+      version: 12, // ⭐ Version 12 (إضافة workout_templates)
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
@@ -36,11 +39,9 @@ class DatabaseService {
       Database db, int oldVersion, int newVersion) async {
     debugPrint('🔄 Upgrading DB from $oldVersion to $newVersion');
 
-    // ⭐ Migration للـ version 10 - users table
     if (oldVersion < 10) {
       try {
         await db.execute('DROP TABLE IF EXISTS users');
-
         await db.execute('''
           CREATE TABLE users (
             uid TEXT PRIMARY KEY,
@@ -59,26 +60,50 @@ class DatabaseService {
             updatedAt TEXT NOT NULL
           )
         ''');
-
-        debugPrint('✅ Users table recreated with localImagePath');
       } catch (e) {
         debugPrint('❌ Error upgrading users table: $e');
       }
     }
 
-    // ⭐ Migration للـ version 11 - إضافة isDraft للـ workouts
     if (oldVersion < 11) {
       try {
         await db.execute(
           'ALTER TABLE workouts ADD COLUMN isDraft INTEGER DEFAULT 0',
         );
-        debugPrint('✅ Added isDraft column to workouts');
       } catch (e) {
-        debugPrint('⚠️ Error adding isDraft column: $e');
+        debugPrint('⚠️ Error adding isDraft: $e');
       }
     }
 
-    // باقي الـ migrations القديمة (للأمان)
+    // ⭐ Migration للـ version 12 - إضافة workout_templates
+    if (oldVersion < 12) {
+      try {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS workout_templates (
+            id TEXT PRIMARY KEY,
+            userId TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT,
+            colorHex TEXT DEFAULT '#1E88E5',
+            icon TEXT DEFAULT '💪',
+            exercises TEXT NOT NULL,
+            createdAt TEXT NOT NULL,
+            updatedAt TEXT NOT NULL,
+            lastUsedAt TEXT,
+            timesUsed INTEGER DEFAULT 0
+          )
+        ''');
+
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_templates_user ON workout_templates(userId)',
+        );
+
+        debugPrint('✅ Created workout_templates table');
+      } catch (e) {
+        debugPrint('❌ Error creating workout_templates: $e');
+      }
+    }
+
     if (oldVersion < 2) {
       await db.execute('''
         CREATE TABLE IF NOT EXISTS day_plans (
@@ -170,7 +195,7 @@ class DatabaseService {
       )
     ''');
 
-    // ═══════════════ Day Plans Table ═══════════════
+    // ═══════════════ Day Plans Table (للتوافق) ═══════════════
     await db.execute('''
       CREATE TABLE day_plans (
         id TEXT PRIMARY KEY,
@@ -182,6 +207,23 @@ class DatabaseService {
         exercises TEXT NOT NULL,
         updatedAt TEXT NOT NULL,
         postponedToDay INTEGER
+      )
+    ''');
+
+    // ═══════════════ ⭐ Workout Templates Table (الجديد) ═══════════════
+    await db.execute('''
+      CREATE TABLE workout_templates (
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        colorHex TEXT DEFAULT '#1E88E5',
+        icon TEXT DEFAULT '💪',
+        exercises TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL,
+        lastUsedAt TEXT,
+        timesUsed INTEGER DEFAULT 0
       )
     ''');
 
@@ -206,18 +248,16 @@ class DatabaseService {
     ''');
 
     // ═══════════════ Indexes ═══════════════
-    await db.execute(
-        'CREATE INDEX idx_workouts_user ON workouts(userId)');
-    await db.execute(
-        'CREATE INDEX idx_workouts_date ON workouts(date)');
-    await db.execute(
-        'CREATE INDEX idx_workouts_draft ON workouts(isDraft)'); // ⭐
+    await db.execute('CREATE INDEX idx_workouts_user ON workouts(userId)');
+    await db.execute('CREATE INDEX idx_workouts_date ON workouts(date)');
+    await db.execute('CREATE INDEX idx_workouts_draft ON workouts(isDraft)');
     await db.execute(
         'CREATE INDEX idx_body_weights_user ON body_weights(userId)');
-    await db.execute(
-        'CREATE INDEX idx_day_plans_user ON day_plans(userId)');
+    await db.execute('CREATE INDEX idx_day_plans_user ON day_plans(userId)');
     await db.execute(
         'CREATE INDEX idx_custom_exercises_user ON custom_exercises(userId)');
+    await db.execute(
+        'CREATE INDEX idx_templates_user ON workout_templates(userId)');
   }
 
   // ═══════════════════════ Users ═══════════════════════
@@ -288,6 +328,112 @@ class DatabaseService {
     );
   }
 
+  // ═══════════════════════ ⭐ Workout Templates ═══════════════════════
+
+  /// حفظ قالب جديد أو تحديث موجود
+  Future<void> saveTemplate(WorkoutTemplate template) async {
+    final db = await database;
+    await db.insert(
+      'workout_templates',
+      template.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    debugPrint('💾 Template saved: ${template.name}');
+  }
+
+  /// جلب كل القوالب للمستخدم
+  Future<List<WorkoutTemplate>> getTemplates(String userId) async {
+    final db = await database;
+    final maps = await db.query(
+      'workout_templates',
+      where: 'userId = ?',
+      whereArgs: [userId],
+      orderBy: 'createdAt DESC',
+    );
+    return maps.map((map) => WorkoutTemplate.fromMap(map)).toList();
+  }
+
+  /// جلب قالب معين
+  Future<WorkoutTemplate?> getTemplate(String id) async {
+    final db = await database;
+    final maps = await db.query(
+      'workout_templates',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (maps.isEmpty) return null;
+    return WorkoutTemplate.fromMap(maps.first);
+  }
+
+  /// تحديث آخر استخدام للقالب
+  Future<void> updateTemplateLastUsed(String templateId) async {
+    final template = await getTemplate(templateId);
+    if (template == null) return;
+
+    final updated = template.copyWith(
+      lastUsedAt: DateTime.now(),
+      timesUsed: template.timesUsed + 1,
+    );
+
+    await saveTemplate(updated);
+  }
+
+  /// حذف قالب
+  Future<void> deleteTemplate(String id, String userId) async {
+    final db = await database;
+    await db.delete(
+      'workout_templates',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    // حذف من Firebase
+    _tryDeleteFromFirestore('users/$userId/workoutTemplates/$id');
+
+    debugPrint('🗑️ Template deleted: $id');
+  }
+
+  /// رفع قالب لـ Firebase
+  Future<void> uploadTemplate(WorkoutTemplate template) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(template.userId)
+          .collection('workoutTemplates')
+          .doc(template.id)
+          .set(template.toMap());
+      debugPrint('☁️ Template uploaded: ${template.name}');
+    } catch (e) {
+      debugPrint('❌ Error uploading template: $e');
+    }
+  }
+
+  /// تحميل القوالب من Firebase
+  Future<void> downloadTemplates(String userId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('workoutTemplates')
+          .get();
+
+      for (final doc in snapshot.docs) {
+        try {
+          final template = WorkoutTemplate.fromMap(doc.data());
+          await saveTemplate(template);
+        } catch (e) {
+          debugPrint('⚠️ Error parsing template: $e');
+        }
+      }
+
+      debugPrint('✅ Downloaded ${snapshot.docs.length} templates');
+    } catch (e) {
+      debugPrint('❌ Error downloading templates: $e');
+    }
+  }
+
   // ═══════════════════════ Workouts ═══════════════════════
 
   Future<void> saveWorkoutLocally(WorkoutSession workout) async {
@@ -305,7 +451,7 @@ class DatabaseService {
         'durationMinutes': workout.duration.inMinutes,
         'notes': workout.notes,
         'isSynced': workout.isSynced ? 1 : 0,
-        'isDraft': workout.isDraft ? 1 : 0, // ⭐
+        'isDraft': workout.isDraft ? 1 : 0,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -325,23 +471,21 @@ class DatabaseService {
       duration: Duration(minutes: map['durationMinutes'] as int),
       notes: map['notes'] as String?,
       isSynced: map['isSynced'] == 1,
-      isDraft: (map['isDraft'] as int? ?? 0) == 1, // ⭐
+      isDraft: (map['isDraft'] as int? ?? 0) == 1,
     );
   }
 
-  /// جلب التمارين النهائية فقط (مش الـ Drafts)
   Future<List<WorkoutSession>> getLocalWorkouts(String userId) async {
     final db = await database;
     final maps = await db.query(
       'workouts',
-      where: 'userId = ? AND isDraft = 0', // ⭐ فقط النهائية
+      where: 'userId = ? AND isDraft = 0',
       whereArgs: [userId],
       orderBy: 'date DESC',
     );
     return maps.map(_parseWorkoutMap).toList();
   }
 
-  /// ⭐ جلب التمرين الـ Draft (لو موجود)
   Future<WorkoutSession?> getDraftWorkout({
     required String userId,
     required String workoutName,
@@ -369,12 +513,10 @@ class DatabaseService {
     return _parseWorkoutMap(maps.first);
   }
 
-  /// ⭐ تحديث الـ Draft
   Future<void> updateDraftWorkout(WorkoutSession workout) async {
     await saveWorkoutLocally(workout);
   }
 
-  /// ⭐ تحويل الـ Draft لتمرين نهائي
   Future<void> finalizeDraftWorkout(String workoutId) async {
     final db = await database;
     await db.update(
@@ -385,7 +527,6 @@ class DatabaseService {
     );
   }
 
-  /// ⭐ جلب كل الـ Drafts للمستخدم (للتنظيف لو محتاج)
   Future<List<WorkoutSession>> getAllDrafts(String userId) async {
     final db = await database;
     final maps = await db.query(
@@ -397,7 +538,6 @@ class DatabaseService {
     return maps.map(_parseWorkoutMap).toList();
   }
 
-  /// ⭐ حذف Draft قديم (مثلاً لو تركها من يوم سابق)
   Future<void> deleteOldDrafts(String userId) async {
     final db = await database;
     final today = DateTime.now();
@@ -416,7 +556,7 @@ class DatabaseService {
     final db = await database;
     final maps = await db.query(
       'workouts',
-      where: 'userId = ? AND isSynced = 0 AND isDraft = 0', // ⭐ فقط النهائية
+      where: 'userId = ? AND isSynced = 0 AND isDraft = 0',
       whereArgs: [userId],
     );
     return maps.map(_parseWorkoutMap).toList();
@@ -434,8 +574,7 @@ class DatabaseService {
 
   Future<void> deleteWorkout(String id) async {
     final db = await database;
-    final maps =
-    await db.query('workouts', where: 'id = ?', whereArgs: [id]);
+    final maps = await db.query('workouts', where: 'id = ?', whereArgs: [id]);
     String? userId;
     if (maps.isNotEmpty) {
       userId = maps.first['userId'] as String;
@@ -524,7 +663,7 @@ class DatabaseService {
     }
   }
 
-  // ═══════════════════════ Day Plans ═══════════════════════
+  // ═══════════════════════ Day Plans (للتوافق) ═══════════════════════
 
   Future<void> saveDayPlan(String userId, DayPlan plan) async {
     final db = await database;
@@ -647,7 +786,6 @@ class DatabaseService {
   // ═══════════════════════ Firebase Upload ═══════════════════════
 
   Future<void> uploadWorkout(WorkoutSession workout) async {
-    // ⭐ ما نرفعش الـ Drafts
     if (workout.isDraft) return;
 
     await _firestore
@@ -692,6 +830,8 @@ class DatabaseService {
         where: 'userId = ?', whereArgs: [userId]);
     await db.delete('day_plans', where: 'userId = ?', whereArgs: [userId]);
     await db.delete('custom_exercises',
+        where: 'userId = ?', whereArgs: [userId]);
+    await db.delete('workout_templates',
         where: 'userId = ?', whereArgs: [userId]);
   }
 }
