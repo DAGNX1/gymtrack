@@ -8,6 +8,7 @@ import '../../../Providers/custom_exercises_provider.dart';
 import '../../../Providers/workout_template_provider.dart';
 import '../../../core/Utils/haptic_helper.dart';
 import '../workouts/workouts_screen.dart';
+import '../statistics/statistics_screen.dart';
 import 'widgets/dashboard_tab.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
+  int _currentIndex = 1; // ⭐ نبدأ بالـ Home (النص)
 
   late final List<Widget> _pages;
 
@@ -26,9 +27,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
+    // ⭐ 3 صفحات: التمارين + الرئيسية + الإحصائيات
     _pages = [
-      DashboardTab(onReload: _loadData),
-      const WorkoutsScreen(),
+      const WorkoutsScreen(),            // index 0 → يمين
+      DashboardTab(onReload: _loadData), // index 1 → نص
+      const StatisticsScreen(),           // index 2 → شمال
     ];
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
@@ -57,7 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onTabChanged(int index) {
     HapticHelper.selection();
     setState(() => _currentIndex = index);
-    if (index == 0) _loadData();
+    if (index == 1) _loadData();
   }
 
   @override
@@ -71,13 +74,20 @@ class _HomeScreenState extends State<HomeScreen> {
         currentIndex: _currentIndex,
         onTap: _onTabChanged,
         items: const [
+          // index 0 → يمين في RTL
+          BottomNavigationBarItem(
+            icon: Icon(Icons.fitness_center),
+            label: 'التمارين',
+          ),
+          // index 1 → نص
           BottomNavigationBarItem(
             icon: Icon(Icons.home),
             label: 'الرئيسية',
           ),
+          // index 2 → شمال في RTL
           BottomNavigationBarItem(
-            icon: Icon(Icons.fitness_center),
-            label: 'التمارين',
+            icon: Icon(Icons.bar_chart),
+            label: 'الإحصائيات',
           ),
         ],
       ),
