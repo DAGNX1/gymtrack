@@ -168,6 +168,7 @@ class _ExecuteWorkoutScreenState extends State<ExecuteWorkoutScreen> {
               setNumber: i + 1,
               weight: lastSet.weight,
               reps: lastSet.reps,
+              previousWeight: templateEx.lastWeight, // ⭐ الوزن السابق
             );
           }
           return LiveSet(

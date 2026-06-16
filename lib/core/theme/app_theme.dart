@@ -1,5 +1,6 @@
+// 📍 المسار: lib/core/theme/app_theme.dart
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   AppTheme._();
@@ -16,20 +17,62 @@ class AppTheme {
   static const Color accentOrange = Color(0xFFFF6D00);
 
   static ThemeData get darkTheme {
-    final baseTextTheme = GoogleFonts.cairoTextTheme(
-      ThemeData.dark().textTheme,
+    // ⭐ استخدام الخط الافتراضي بدل Google Fonts (أسرع بكتير!)
+    const textTheme = TextTheme(
+      displayLarge: TextStyle(
+        fontSize: 32,
+        fontWeight: FontWeight.bold,
+        color: textPrimary,
+      ),
+      displayMedium: TextStyle(
+        fontSize: 28,
+        fontWeight: FontWeight.bold,
+        color: textPrimary,
+      ),
+      headlineLarge: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.bold,
+        color: textPrimary,
+      ),
+      headlineMedium: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.bold,
+        color: textPrimary,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: textPrimary,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        color: textPrimary,
+      ),
+      bodyLarge: TextStyle(
+        fontSize: 16,
+        color: textPrimary,
+      ),
+      bodyMedium: TextStyle(
+        fontSize: 14,
+        color: textPrimary,
+      ),
+      bodySmall: TextStyle(
+        fontSize: 12,
+        color: textSecondary,
+      ),
+      labelLarge: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.bold,
+        color: textPrimary,
+      ),
     );
 
     return ThemeData(
       brightness: Brightness.dark,
       primaryColor: primaryColor,
       scaffoldBackgroundColor: backgroundColor,
-
-      // Cairo Font
-      textTheme: baseTextTheme.apply(
-        bodyColor: textPrimary,
-        displayColor: textPrimary,
-      ),
+      textTheme: textTheme,
 
       colorScheme: const ColorScheme.dark(
         primary: primaryColor,
@@ -38,12 +81,12 @@ class AppTheme {
         error: errorColor,
       ),
 
-      appBarTheme: AppBarTheme(
+      appBarTheme: const AppBarTheme(
         backgroundColor: surfaceColor,
         elevation: 0,
         centerTitle: true,
-        iconTheme: const IconThemeData(color: textPrimary, size: 24),
-        titleTextStyle: GoogleFonts.cairo(
+        iconTheme: IconThemeData(color: textPrimary, size: 24),
+        titleTextStyle: TextStyle(
           color: textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.bold,
@@ -63,12 +106,11 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryColor,
           foregroundColor: Colors.white,
-          padding:
-          const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.cairo(
+          textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
           ),
@@ -80,12 +122,11 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: primaryColor,
           side: const BorderSide(color: primaryColor),
-          padding:
-          const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.cairo(
+          textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
           ),
@@ -96,7 +137,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primaryColor,
-          textStyle: GoogleFonts.cairo(
+          textStyle: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -118,9 +159,9 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: errorColor, width: 1),
         ),
-        labelStyle: GoogleFonts.cairo(color: textSecondary, fontSize: 14),
-        hintStyle: GoogleFonts.cairo(color: textSecondary, fontSize: 14),
-        errorStyle: GoogleFonts.cairo(color: errorColor, fontSize: 12),
+        labelStyle: const TextStyle(color: textSecondary, fontSize: 14),
+        hintStyle: const TextStyle(color: textSecondary, fontSize: 14),
+        errorStyle: const TextStyle(color: errorColor, fontSize: 12),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -133,17 +174,17 @@ class AppTheme {
         elevation: 4,
       ),
 
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: surfaceColor,
         selectedItemColor: primaryColor,
         unselectedItemColor: textSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
-        selectedLabelStyle: GoogleFonts.cairo(
+        selectedLabelStyle: TextStyle(
           fontWeight: FontWeight.bold,
           fontSize: 12,
         ),
-        unselectedLabelStyle: GoogleFonts.cairo(fontSize: 11),
+        unselectedLabelStyle: TextStyle(fontSize: 11),
       ),
 
       dividerTheme: DividerThemeData(
@@ -157,7 +198,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
-        contentTextStyle: GoogleFonts.cairo(
+        contentTextStyle: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w500,
           fontSize: 13,
@@ -170,12 +211,12 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
         ),
-        titleTextStyle: GoogleFonts.cairo(
+        titleTextStyle: const TextStyle(
           color: textPrimary,
           fontSize: 18,
           fontWeight: FontWeight.bold,
         ),
-        contentTextStyle: GoogleFonts.cairo(
+        contentTextStyle: const TextStyle(
           color: textPrimary,
           fontSize: 14,
         ),
@@ -196,7 +237,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
-        textStyle: GoogleFonts.cairo(
+        textStyle: const TextStyle(
           color: textPrimary,
           fontSize: 14,
         ),

@@ -9,13 +9,22 @@ class LiveSet {
   double weight;
   int reps;
   bool isCompleted;
+  double? previousWeight; // ⭐ الوزن السابق للمقارنة
 
   LiveSet({
     required this.setNumber,
     required this.weight,
     required this.reps,
     this.isCompleted = false,
+    this.previousWeight,
   });
+
+  /// ⭐ هل ده PR؟ (أعلى من آخر مرة)
+  bool get isPR =>
+      isCompleted &&
+          previousWeight != null &&
+          previousWeight! > 0 &&
+          weight > previousWeight!;
 }
 
 class SetRow extends StatelessWidget {
@@ -34,18 +43,35 @@ class SetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ⭐ لون مختلف لو PR
+    final Color rowColor;
+    if (set.isPR) {
+      rowColor = AppTheme.secondaryColor; // أخضر = PR!
+    } else if (set.isCompleted) {
+      rowColor = AppTheme.primaryColor; // أزرق = مكتمل
+    } else {
+      rowColor = Colors.transparent;
+    }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       decoration: BoxDecoration(
-        color: set.isCompleted
-            ? AppTheme.secondaryColor.withAlpha(26)
+        color: set.isPR
+            ? AppTheme.secondaryColor.withAlpha(38)
+            : set.isCompleted
+            ? AppTheme.primaryColor.withAlpha(13)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        border: set.isCompleted
+        border: set.isPR
             ? Border.all(
-          color: AppTheme.secondaryColor.withAlpha(77),
+          color: AppTheme.secondaryColor.withAlpha(128),
+          width: 2,
+        )
+            : set.isCompleted
+            ? Border.all(
+          color: AppTheme.primaryColor.withAlpha(51),
           width: 1,
         )
             : null,
@@ -60,28 +86,28 @@ class SetRow extends StatelessWidget {
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                gradient: set.isCompleted
+                gradient: set.isPR
                     ? const LinearGradient(
                   colors: [
                     AppTheme.secondaryColor,
+                    Colors.teal,
+                  ],
+                )
+                    : set.isCompleted
+                    ? const LinearGradient(
+                  colors: [
                     AppTheme.primaryColor,
+                    AppTheme.secondaryColor,
                   ],
                 )
                     : null,
                 color: set.isCompleted ? null : AppTheme.cardColor,
                 shape: BoxShape.circle,
-                boxShadow: set.isCompleted
-                    ? [
-                  BoxShadow(
-                    color: AppTheme.secondaryColor.withAlpha(102),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-                    : null,
               ),
               child: Center(
-                child: Text(
+                child: set.isPR
+                    ? const Text('🏆', style: TextStyle(fontSize: 14))
+                    : Text(
                   '${set.setNumber}',
                   style: TextStyle(
                     fontSize: 13,
@@ -110,8 +136,10 @@ class SetRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: set.isCompleted
+                    color: set.isPR
                         ? AppTheme.secondaryColor
+                        : set.isCompleted
+                        ? AppTheme.primaryColor
                         : AppTheme.textPrimary,
                   ),
                   decoration: InputDecoration(
@@ -123,24 +151,19 @@ class SetRow extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide.none,
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(
-                        color: AppTheme.primaryColor.withAlpha(77),
-                        width: 1,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(
-                        color: AppTheme.primaryColor,
-                        width: 2,
-                      ),
-                    ),
                     filled: true,
-                    fillColor: set.isCompleted
+                    fillColor: set.isPR
                         ? AppTheme.secondaryColor.withAlpha(26)
                         : AppTheme.backgroundColor,
+                    // ⭐ عرض الوزن السابق كـ hint
+                    hintText: set.previousWeight != null &&
+                        set.previousWeight! > 0
+                        ? '${set.previousWeight}'
+                        : null,
+                    hintStyle: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary.withAlpha(128),
+                    ),
                   ),
                   onChanged: (value) {
                     final parsed = double.tryParse(value);
@@ -165,8 +188,10 @@ class SetRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: set.isCompleted
+                    color: set.isPR
                         ? AppTheme.secondaryColor
+                        : set.isCompleted
+                        ? AppTheme.primaryColor
                         : AppTheme.textPrimary,
                   ),
                   decoration: InputDecoration(
@@ -178,22 +203,8 @@ class SetRow extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide.none,
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(
-                        color: AppTheme.primaryColor.withAlpha(77),
-                        width: 1,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(
-                        color: AppTheme.primaryColor,
-                        width: 2,
-                      ),
-                    ),
                     filled: true,
-                    fillColor: set.isCompleted
+                    fillColor: set.isPR
                         ? AppTheme.secondaryColor.withAlpha(26)
                         : AppTheme.backgroundColor,
                   ),
@@ -223,37 +234,37 @@ class SetRow extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  gradient: set.isCompleted
+                  gradient: set.isPR
                       ? const LinearGradient(
                     colors: [
                       AppTheme.secondaryColor,
+                      Colors.teal,
+                    ],
+                  )
+                      : set.isCompleted
+                      ? const LinearGradient(
+                    colors: [
                       AppTheme.primaryColor,
+                      AppTheme.secondaryColor,
                     ],
                   )
                       : null,
                   color: set.isCompleted ? null : Colors.transparent,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: set.isCompleted
+                    color: set.isPR
                         ? AppTheme.secondaryColor
+                        : set.isCompleted
+                        ? AppTheme.primaryColor
                         : AppTheme.textSecondary.withAlpha(128),
                     width: 2,
                   ),
-                  boxShadow: set.isCompleted
-                      ? [
-                    BoxShadow(
-                      color: AppTheme.secondaryColor.withAlpha(102),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                      : null,
                 ),
                 child: set.isCompleted
-                    ? const Icon(
-                  Icons.check,
+                    ? Icon(
+                  set.isPR ? Icons.emoji_events : Icons.check,
                   color: Colors.white,
-                  size: 22,
+                  size: set.isPR ? 20 : 22,
                 )
                     : null,
               ),

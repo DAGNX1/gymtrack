@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   // مدة الراحة الافتراضية بالثواني
-  static const int defaultRestDuration = 90;
+  static const int defaultRestDuration = 120;
 
   // ساعة المزامنة التلقائية
   static const int syncHour = 2;
