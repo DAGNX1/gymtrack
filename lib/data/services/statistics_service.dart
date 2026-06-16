@@ -306,58 +306,100 @@ class StatisticsService {
     return insights;
   }
 
-  // ═══════════════════════ Streak ═══════════════════════
+  // ═══════════════════════ Streak (3 أيام) ═══════════════════════
 
   _StreakResult _calculateStreak(List<WorkoutSession> workouts) {
     if (workouts.isEmpty) return _StreakResult(current: 0, longest: 0);
 
-    final workoutDays = workouts
+    // ترتيب التمارين من الأحدث للأقدم
+    final sorted = List<WorkoutSession>.from(workouts)
+      ..sort((a, b) => b.date.compareTo(a.date));
+
+    final now = DateTime.now();
+    final todayDate = DateTime(now.year, now.month, now.day);
+
+    // آخر تمرين
+    final lastWorkout = sorted.first;
+    final lastWorkoutDate = DateTime(
+      lastWorkout.date.year,
+      lastWorkout.date.month,
+      lastWorkout.date.day,
+    );
+
+    // ⭐ لو آخر تمرين أكتر من 3 أيام → الشعلة انطفت
+    final daysSinceLastWorkout =
+        todayDate.difference(lastWorkoutDate).inDays;
+
+    if (daysSinceLastWorkout > 3) {
+      return _StreakResult(
+        current: 0,
+        longest: _calculateLongestStreak3Days(sorted),
+      );
+    }
+
+    // ⭐ حساب الـ Streak الحالي (بقاعدة 3 أيام)
+    int currentStreak = 1; // أول تمرين محسوب
+    DateTime lastDate = lastWorkoutDate;
+
+    for (int i = 1; i < sorted.length; i++) {
+      final workoutDate = DateTime(
+        sorted[i].date.year,
+        sorted[i].date.month,
+        sorted[i].date.day,
+      );
+
+      // لو نفس اليوم → تخطي
+      if (workoutDate == lastDate) continue;
+
+      // ⭐ لو الفرق 3 أيام أو أقل → الشعلة مستمرة
+      final diff = lastDate.difference(workoutDate).inDays;
+      if (diff <= 3) {
+        currentStreak++;
+        lastDate = workoutDate;
+      } else {
+        // الشعلة انقطعت
+        break;
+      }
+    }
+
+    return _StreakResult(
+      current: currentStreak,
+      longest: _calculateLongestStreak3Days(sorted),
+    );
+  }
+
+  /// حساب أطول streak (بقاعدة 3 أيام)
+  int _calculateLongestStreak3Days(List<WorkoutSession> sortedWorkouts) {
+    if (sortedWorkouts.isEmpty) return 0;
+
+    // استخراج أيام فريدة مرتبة من الأقدم للأحدث
+    final uniqueDays = sortedWorkouts
         .map((w) => DateTime(w.date.year, w.date.month, w.date.day))
         .toSet()
         .toList()
-      ..sort((a, b) => b.compareTo(a));
-
-    if (workoutDays.isEmpty) return _StreakResult(current: 0, longest: 0);
-
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final yesterday = todayDate.subtract(const Duration(days: 1));
-
-    final lastWorkoutDay = workoutDays.first;
-
-    // Current streak
-    int currentStreak = 0;
-    if (lastWorkoutDay == todayDate || lastWorkoutDay == yesterday) {
-      currentStreak = 1;
-      for (int i = 0; i < workoutDays.length - 1; i++) {
-        final diff = workoutDays[i].difference(workoutDays[i + 1]).inDays;
-        if (diff == 1) {
-          currentStreak++;
-        } else {
-          break;
-        }
-      }
-    }
-
-    // Longest streak
-    int longestStreak = 1;
-    int current = 1;
-    final sorted = List<DateTime>.from(workoutDays)
       ..sort((a, b) => a.compareTo(b));
 
-    for (int i = 1; i < sorted.length; i++) {
-      final diff = sorted[i].difference(sorted[i - 1]).inDays;
-      if (diff == 1) {
-        current++;
-        if (current > longestStreak) longestStreak = current;
+    if (uniqueDays.isEmpty) return 0;
+
+    int longestStreak = 1;
+    int currentStreak = 1;
+
+    for (int i = 1; i < uniqueDays.length; i++) {
+      final diff = uniqueDays[i].difference(uniqueDays[i - 1]).inDays;
+
+      // ⭐ لو الفرق 3 أيام أو أقل → الشعلة مستمرة
+      if (diff <= 3) {
+        currentStreak++;
+        if (currentStreak > longestStreak) {
+          longestStreak = currentStreak;
+        }
       } else {
-        current = 1;
+        currentStreak = 1;
       }
     }
 
-    return _StreakResult(current: currentStreak, longest: longestStreak);
+    return longestStreak;
   }
-
   // ═══════════════════════ Muscle Distribution ═══════════════════════
 
   /// توزيع العضلات

@@ -196,112 +196,142 @@ class _OverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.dashboard, color: AppTheme.primaryColor),
-                SizedBox(width: 8),
-                Text(
-                  'نظرة عامة',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+    final isActive = stats.currentStreak > 0;
 
-            // Streak
-            if (stats.currentStreak > 0) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.accentOrange.withAlpha(77),
-                      AppTheme.errorColor.withAlpha(51),
-                    ],
+    return Card(
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: isActive
+              ? LinearGradient(
+            colors: [
+              AppTheme.accentOrange.withAlpha(77),
+              AppTheme.errorColor.withAlpha(51),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+              : null,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            // أيقونة الشعلة
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isActive
+                    ? Colors.white.withAlpha(51)
+                    : AppTheme.cardColor,
+                boxShadow: isActive
+                    ? [
+                  BoxShadow(
+                    color: AppTheme.accentOrange.withAlpha(102),
+                    blurRadius: 20,
+                    spreadRadius: 2,
                   ),
-                  borderRadius: BorderRadius.circular(12),
+                ]
+                    : null,
+              ),
+              child: Center(
+                child: Text(
+                  isActive ? '🔥' : '❄️',
+                  style: const TextStyle(fontSize: 42),
                 ),
-                child: Row(
-                  children: [
-                    const Text('🔥', style: TextStyle(fontSize: 28)),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${stats.currentStreak} يوم متتالي!',
-                          style: const TextStyle(
+              ),
+            ),
+            const SizedBox(width: 20),
+
+            // التفاصيل
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // العداد الكبير
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${stats.currentStreak}',
+                        style: TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.bold,
+                          color: isActive
+                              ? Colors.white
+                              : AppTheme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          isActive ? 'شعلة 🔥' : 'مطفية',
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
+                            color: isActive
+                                ? Colors.white
+                                : AppTheme.textSecondary,
                           ),
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // أعلى streak
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? Colors.white.withAlpha(51)
+                          : AppTheme.primaryColor.withAlpha(38),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          'أطول streak: ${stats.longestStreak} يوم',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textSecondary,
+                          '👑',
+                          style: TextStyle(
+                            fontSize: isActive ? 14 : 12,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'أعلى streak: ${stats.longestStreak}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: isActive
+                                ? Colors.white
+                                : AppTheme.primaryColor,
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                  ),
+                  const SizedBox(height: 6),
 
-            // Stats Grid
-            Row(
-              children: [
-                Expanded(
-                  child: _StatBox(
-                    icon: Icons.fitness_center,
-                    value: '${stats.totalWorkouts}',
-                    label: 'إجمالي',
-                    color: AppTheme.primaryColor,
+                  // معلومة
+                  Text(
+                    isActive
+                        ? 'استمر! لا تترك 3 أيام بدون تمرين 💪'
+                        : 'ابدأ تمرين عشان تولّع الشعلة 🔥',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isActive
+                          ? Colors.white.withAlpha(204)
+                          : AppTheme.textSecondary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _StatBox(
-                    icon: Icons.calendar_today,
-                    value: '${stats.thisWeekWorkouts}',
-                    label: 'هذا الأسبوع',
-                    color: AppTheme.secondaryColor,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _StatBox(
-                    icon: Icons.repeat,
-                    value: '${stats.totalSets}',
-                    label: 'مجموعة',
-                    color: AppTheme.accentOrange,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _StatBox(
-                    icon: Icons.monitor_weight,
-                    value: Helpers.formatWeight(stats.totalVolume),
-                    label: 'كجم رفعتها',
-                    color: Colors.purple,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -310,52 +340,6 @@ class _OverviewCard extends StatelessWidget {
   }
 }
 
-class _StatBox extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final String label;
-  final Color color;
-
-  const _StatBox({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withAlpha(26),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ═══════════════════════════════════════════════
 // Body Weight Card
