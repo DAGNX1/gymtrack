@@ -1,3 +1,5 @@
+// 📍 المسار: pubspec.yaml
+
 name: gymtrack
 description: "Gym Progress Tracker App"
 publish_to: 'none'
@@ -26,6 +28,12 @@ dependencies:
   # State Management
   provider: ^6.1.2
 
+  # Dependency Injection ⭐ جديد
+  get_it: ^8.0.0
+
+  # Clean Architecture ⭐ جديد
+  equatable: ^2.0.7
+
   # UI
   flutter_animate: ^4.5.0
   shimmer: ^3.0.0
@@ -49,14 +57,11 @@ dependencies:
   timezone: ^0.10.1
   permission_handler: ^11.3.1
 
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.4
-  # ⭐ شيلت flutter_native_splash
-
 
 flutter:
   uses-material-design: true
@@ -64,8 +69,6 @@ flutter:
     - assets/images/
     - assets/images/icons/
 
-
-# Launcher Icons Configuration
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: false
