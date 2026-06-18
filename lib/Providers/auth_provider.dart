@@ -95,12 +95,14 @@ class AuthProvider extends ChangeNotifier {
     Gender? gender,
     DateTime? birthday,
     double? initialWeight,
+    double? targetWeight, // ⭐ جديد
     double? height,
     FitnessGoal? goal,
     int? weeklyTarget,
     AppLanguage? language,
     String? localImagePath,
     bool clearLocalImage = false,
+    bool clearTargetWeight = false, // ⭐ جديد
   }) async {
     if (_user == null) return false;
     try {
@@ -109,12 +111,14 @@ class AuthProvider extends ChangeNotifier {
         gender: gender,
         birthday: birthday,
         initialWeight: initialWeight,
+        targetWeight: targetWeight, // ⭐
         height: height,
         goal: goal,
         weeklyTarget: weeklyTarget,
         language: language,
         localImagePath: localImagePath,
         clearLocalImage: clearLocalImage,
+        clearTargetWeight: clearTargetWeight, // ⭐
       );
       await _authService.updateUser(updatedUser);
       _user = updatedUser;

@@ -25,28 +25,38 @@ class AuthService {
     required String password,
   }) async {
     try {
+      debugPrint('📝 Registering: $email');
+
       final result = await _auth.createUserWithEmailAndPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
-      if (result.user == null) return null;
+
+      if (result.user == null) {
+        throw 'فشل إنشاء الحساب';
+      }
 
       final userModel = UserModel(
         uid: result.user!.uid,
-        email: email,
+        email: email.trim(),
         createdAt: DateTime.now(),
         username: '',
       );
 
+      // ⭐ حفظ محلي أولاً (الأهم)
       await _dbService.saveUserLocally(userModel);
+      debugPrint('✅ User saved locally');
 
-      // ⭐ رفع في الخلفية - مش blocking
+      // ⭐ رفع في الخلفية
       _tryUploadInBackground(() => _dbService.uploadUser(userModel));
 
-      debugPrint('✅ User registered: ${result.user!.uid}');
       return userModel;
     } on FirebaseAuthException catch (e) {
+      debugPrint('❌ FirebaseAuth Error: ${e.code} - ${e.message}');
       throw _handleAuthError(e);
+    } catch (e) {
+      debugPrint('❌ Register Error: $e');
+      throw 'حدث خطأ غير متوقع: $e';
     }
   }
 
@@ -57,22 +67,35 @@ class AuthService {
     required String password,
   }) async {
     try {
+      debugPrint('🔐 Logging in: $email');
+
       final result = await _auth.signInWithEmailAndPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
-      if (result.user == null) return null;
 
-      final user = await _fetchAndCacheUser(result.user!);
-
-      // ⭐ تحميل البيانات لو أول مرة بس
-      if (user != null) {
-        await _downloadDataIfNeeded(user.uid);
+      if (result.user == null) {
+        throw 'فشل تسجيل الدخول';
       }
 
+      // ⭐ جلب المستخدم
+      final user = await _fetchAndCacheUser(result.user!);
+
+      if (user == null) {
+        throw 'فشل تحميل بيانات المستخدم';
+      }
+
+      // ⭐ تحميل البيانات في الخلفية لو محتاج
+      _downloadDataIfNeededInBackground(user.uid);
+
+      debugPrint('✅ Login successful: ${user.uid}');
       return user;
     } on FirebaseAuthException catch (e) {
+      debugPrint('❌ FirebaseAuth Error: ${e.code} - ${e.message}');
       throw _handleAuthError(e);
+    } catch (e) {
+      debugPrint('❌ Login Error: $e');
+      rethrow;
     }
   }
 
@@ -80,21 +103,44 @@ class AuthService {
 
   Future<UserModel?> signInWithGoogle() async {
     try {
+      debugPrint('🔐 Google Sign-In started');
+
+      // ⭐ سجل خروج أولاً عشان يظهر اختيار الحساب
+      await _googleSignIn.signOut();
+
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return null;
+
+      if (googleUser == null) {
+        debugPrint('⚠️ User cancelled Google Sign-In');
+        return null;
+      }
+
+      debugPrint('📧 Google account: ${googleUser.email}');
 
       final googleAuth = await googleUser.authentication;
+
+      if (googleAuth.idToken == null) {
+        throw 'فشل المصادقة مع Google';
+      }
+
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
       final result = await _auth.signInWithCredential(credential);
-      if (result.user == null) return null;
 
+      if (result.user == null) {
+        throw 'فشل تسجيل الدخول';
+      }
+
+      // ⭐ تحقق لو مستخدم موجود
       final existingUser = await _fetchAndCacheUser(result.user!);
 
       if (existingUser == null) {
+        // مستخدم جديد
+        debugPrint('🆕 Creating new user from Google');
+
         final newUser = UserModel(
           uid: result.user!.uid,
           email: googleUser.email,
@@ -109,25 +155,36 @@ class AuthService {
         return newUser;
       }
 
-      await _downloadDataIfNeeded(existingUser.uid);
+      debugPrint('✅ Google login successful: ${existingUser.uid}');
+
+      // ⭐ تحميل البيانات في الخلفية لو محتاج
+      _downloadDataIfNeededInBackground(existingUser.uid);
+
       return existingUser;
     } on FirebaseAuthException catch (e) {
+      debugPrint('❌ FirebaseAuth Error: ${e.code} - ${e.message}');
       throw _handleAuthError(e);
     } catch (e) {
+      debugPrint('❌ Google Sign-In Error: $e');
       throw 'فشل تسجيل الدخول بجوجل: $e';
     }
   }
 
   // ═══════════════════════ Smart Download ═══════════════════════
 
-  /// ⭐ تحميل البيانات من Firebase فقط لو مفيش data محلية
+  /// ⭐ تحميل في الخلفية بدون blocking
+  void _downloadDataIfNeededInBackground(String userId) {
+    _downloadDataIfNeeded(userId).catchError((e) {
+      debugPrint('⚠️ Background download failed: $e');
+    });
+  }
+
   Future<void> _downloadDataIfNeeded(String userId) async {
     try {
       final localWorkouts = await _dbService.getLocalWorkouts(userId);
       final localTemplates = await _dbService.getTemplates(userId);
       final localExercises = await _dbService.getCustomExercises(userId);
 
-      // ⭐ لو في أي data محلية → مش محتاج يحمل
       if (localWorkouts.isNotEmpty ||
           localTemplates.isNotEmpty ||
           localExercises.isNotEmpty) {
@@ -135,12 +192,12 @@ class AuthService {
         return;
       }
 
-      // ⭐ أول مرة → حمل كل حاجة
       debugPrint('☁️ No local data → downloading from Firebase...');
       await _downloadAllUserData(userId);
 
-      // ⭐ حفظ علامة إن التحميل تم
-      await _dbService.setSetting('data_downloaded_$userId', 'true');
+      // ⭐ بعد التحميل، اعلم إن التمارين موجودة (حتى لو فاضية في Firestore)
+      await _dbService.setSetting('exercises_initialized_$userId', 'true');
+
     } catch (e) {
       debugPrint('⚠️ Download check failed: $e');
     }
@@ -148,14 +205,26 @@ class AuthService {
 
   Future<void> _downloadAllUserData(String userId) async {
     try {
+      debugPrint('☁️ Starting downloads for user: $userId');
+
       await _downloadWorkouts(userId);
       await _downloadBodyWeights(userId);
       await _downloadDayPlans(userId);
-      await _dbService.downloadTemplates(userId);
+
+      // ⭐ سجل أخطاء التحميل بوضوح
+      try {
+        await _dbService.downloadTemplates(userId);
+        debugPrint('✅ Templates download completed');
+      } catch (e, stack) {
+        debugPrint('❌ Templates download FAILED: $e');
+        debugPrint('Stack: $stack');
+      }
+
       await _downloadCustomExercises(userId);
       debugPrint('✅ All user data downloaded');
-    } catch (e) {
-      debugPrint('❌ Error downloading: $e');
+    } catch (e, stack) {
+      debugPrint('❌ Download error: $e');
+      debugPrint('Stack: $stack');
     }
   }
 
@@ -176,12 +245,12 @@ class AuthService {
           });
           await _dbService.saveWorkoutLocally(workout);
         } catch (e) {
-          debugPrint('⚠️ Error parsing workout: $e');
+          debugPrint('⚠️ Workout parse error: $e');
         }
       }
-      debugPrint('✅ Downloaded ${snapshot.docs.length} workouts');
+      debugPrint('✅ ${snapshot.docs.length} workouts downloaded');
     } catch (e) {
-      debugPrint('❌ Error downloading workouts: $e');
+      debugPrint('❌ Workouts download error: $e');
     }
   }
 
@@ -202,12 +271,12 @@ class AuthService {
           });
           await _dbService.saveBodyWeightLocally(weight);
         } catch (e) {
-          debugPrint('⚠️ Error parsing weight: $e');
+          debugPrint('⚠️ Weight parse error: $e');
         }
       }
-      debugPrint('✅ Downloaded ${snapshot.docs.length} weights');
+      debugPrint('✅ ${snapshot.docs.length} weights downloaded');
     } catch (e) {
-      debugPrint('❌ Error downloading weights: $e');
+      debugPrint('❌ Weights download error: $e');
     }
   }
 
@@ -228,12 +297,12 @@ class AuthService {
           });
           await _dbService.saveDayPlan(userId, plan);
         } catch (e) {
-          debugPrint('⚠️ Error parsing plan: $e');
+          debugPrint('⚠️ Plan parse error: $e');
         }
       }
-      debugPrint('✅ Downloaded ${snapshot.docs.length} plans');
+      debugPrint('✅ ${snapshot.docs.length} plans downloaded');
     } catch (e) {
-      debugPrint('❌ Error downloading plans: $e');
+      debugPrint('❌ Plans download error: $e');
     }
   }
 
@@ -254,42 +323,45 @@ class AuthService {
           });
           await _dbService.saveCustomExercise(exercise);
         } catch (e) {
-          debugPrint('⚠️ Error parsing exercise: $e');
+          debugPrint('⚠️ Exercise parse error: $e');
         }
       }
-      debugPrint('✅ Downloaded ${snapshot.docs.length} exercises');
+      debugPrint('✅ ${snapshot.docs.length} exercises downloaded');
     } catch (e) {
-      debugPrint('❌ Error downloading exercises: $e');
+      debugPrint('❌ Exercises download error: $e');
     }
   }
 
   // ═══════════════════════ Fetch User ═══════════════════════
 
   Future<UserModel?> _fetchAndCacheUser(User firebaseUser) async {
-    // ⭐ محلي أولاً - أسرع
-    final localUser = await _dbService.getLocalUser(firebaseUser.uid);
-    if (localUser != null) {
-      debugPrint('📂 User loaded from local');
-      return localUser;
+    // ⭐ 1. جرب من المحلي أولاً
+    try {
+      final localUser = await _dbService.getLocalUser(firebaseUser.uid);
+      if (localUser != null) {
+        debugPrint('📂 User from local');
+        return localUser;
+      }
+    } catch (e) {
+      debugPrint('⚠️ Local fetch error: $e');
     }
 
-    // ⭐ Firebase لو مفيش محلي
+    // ⭐ 2. جرب من Firebase
     try {
       final firestoreUser =
       await _dbService.fetchUserFromFirestore(firebaseUser.uid);
       if (firestoreUser != null) {
         await _dbService.saveUserLocally(firestoreUser);
-        debugPrint('☁️ User loaded from Firestore');
+        debugPrint('☁️ User from Firestore');
         return firestoreUser;
       }
     } catch (e) {
-      debugPrint('⚠️ Failed to fetch from Firestore: $e');
+      debugPrint('⚠️ Firestore fetch error: $e');
     }
 
     return null;
   }
 
-  /// ⭐ رفع في الخلفية بدون blocking
   void _tryUploadInBackground(Future<void> Function() operation) {
     operation().then((_) {
       debugPrint('✅ Background upload success');
@@ -299,11 +371,13 @@ class AuthService {
   }
 
   Future<void> updateUser(UserModel user) async {
-    // ⭐ حفظ محلي فوري - ده الأساس
-    await _dbService.saveUserLocally(user);
-
-    // ⭐ رفع في الخلفية
-    _tryUploadInBackground(() => _dbService.uploadUser(user));
+    try {
+      await _dbService.saveUserLocally(user);
+      _tryUploadInBackground(() => _dbService.uploadUser(user));
+    } catch (e) {
+      debugPrint('❌ Update user error: $e');
+      rethrow;
+    }
   }
 
   Future<UserModel?> getCurrentUser() async {
@@ -325,7 +399,7 @@ class AuthService {
 
   Future<void> resetPassword(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email);
+      await _auth.sendPasswordResetEmail(email: email.trim());
     } on FirebaseAuthException catch (e) {
       throw _handleAuthError(e);
     }
@@ -369,7 +443,7 @@ class AuthService {
       try {
         await _googleSignIn.signOut();
       } catch (_) {}
-      debugPrint('✅ Account fully deleted: $userId');
+      debugPrint('✅ Account deleted: $userId');
     } on FirebaseAuthException catch (e) {
       throw _handleAuthError(e);
     } catch (e) {
@@ -405,7 +479,7 @@ class AuthService {
 
       await _firestore.collection('users').doc(userId).delete();
     } catch (e) {
-      debugPrint('❌ Error deleting Firestore data: $e');
+      debugPrint('❌ Firestore delete error: $e');
       rethrow;
     }
   }
@@ -415,27 +489,30 @@ class AuthService {
   String _handleAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'weak-password':
-        return 'كلمة المرور ضعيفة جداً';
+        return 'كلمة المرور ضعيفة (6 حروف على الأقل)';
       case 'email-already-in-use':
         return 'البريد الإلكتروني مستخدم بالفعل';
       case 'user-not-found':
         return 'لا يوجد حساب بهذا البريد';
       case 'wrong-password':
-        return 'كلمة المرور غير صحيحة';
+      case 'invalid-credential':
+        return 'البريد أو كلمة المرور غير صحيحة';
       case 'invalid-email':
         return 'البريد الإلكتروني غير صالح';
       case 'too-many-requests':
-        return 'محاولات كثيرة، حاول لاحقاً';
+        return 'محاولات كثيرة، حاول بعد دقيقة';
       case 'account-exists-with-different-credential':
         return 'الحساب موجود بطريقة دخول مختلفة';
-      case 'invalid-credential':
-        return 'بيانات الدخول غير صحيحة';
       case 'network-request-failed':
         return 'تحقق من اتصالك بالإنترنت';
       case 'requires-recent-login':
-        return 'يجب تسجيل الدخول من جديد قبل حذف الحساب';
+        return 'يجب تسجيل الدخول من جديد';
+      case 'user-disabled':
+        return 'هذا الحساب معطل';
+      case 'operation-not-allowed':
+        return 'طريقة الدخول دي غير مفعلة';
       default:
-        return 'حدث خطأ: ${e.message}';
+        return e.message ?? 'حدث خطأ في تسجيل الدخول';
     }
   }
 }

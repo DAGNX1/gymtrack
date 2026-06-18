@@ -113,6 +113,7 @@ class UserModel {
   final Gender? gender;
   final DateTime? birthday;
   final double? initialWeight;
+  final double? targetWeight; // ⭐ جديد - الوزن المستهدف
   final double? height;
   final FitnessGoal? goal;
   final int? weeklyTarget;
@@ -128,6 +129,7 @@ class UserModel {
     this.gender,
     this.birthday,
     this.initialWeight,
+    this.targetWeight, // ⭐
     this.height,
     this.goal,
     this.weeklyTarget,
@@ -147,12 +149,14 @@ class UserModel {
     return age;
   }
 
+  /// حساب BMI من الوزن
   double? calculateBMI(double currentWeight) {
     if (height == null || height! <= 0) return null;
     final heightInMeters = height! / 100;
     return currentWeight / (heightInMeters * heightInMeters);
   }
 
+  /// تصنيف BMI
   String getBMICategory(double bmi) {
     if (bmi < 18.5) return 'نحيف';
     if (bmi < 25) return 'طبيعي';
@@ -160,6 +164,32 @@ class UserModel {
     if (bmi < 35) return 'سمنة درجة 1';
     if (bmi < 40) return 'سمنة درجة 2';
     return 'سمنة مفرطة';
+  }
+
+  /// ⭐ الوزن المثالي (Min - Max) بناءً على الطول
+  /// BMI Range: 18.5 - 24.9
+  ({double min, double max})? get idealWeightRange {
+    if (height == null || height! <= 0) return null;
+    final heightInMeters = height! / 100;
+    final min = 18.5 * heightInMeters * heightInMeters;
+    final max = 24.9 * heightInMeters * heightInMeters;
+    return (min: min, max: max);
+  }
+
+  /// ⭐ هل المستخدم يحتاج لكسب/فقد وزن؟
+  String? getWeightAdvice(double currentWeight) {
+    final range = idealWeightRange;
+    if (range == null) return null;
+
+    if (currentWeight < range.min) {
+      final diff = (range.min - currentWeight).toStringAsFixed(1);
+      return 'محتاج تكسب $diff كجم على الأقل للوصول للوزن المثالي';
+    } else if (currentWeight > range.max) {
+      final diff = (currentWeight - range.max).toStringAsFixed(1);
+      return 'محتاج تخس $diff كجم للوصول للوزن المثالي';
+    } else {
+      return '✅ وزنك في النطاق المثالي!';
+    }
   }
 
   bool get isProfileComplete {
@@ -172,7 +202,6 @@ class UserModel {
         weeklyTarget != null;
   }
 
-  // للتوافق مع الكود القديم
   String get name => username;
 
   Map<String, dynamic> toMap() {
@@ -184,6 +213,7 @@ class UserModel {
       'gender': gender?.name,
       'birthday': birthday?.toIso8601String(),
       'initialWeight': initialWeight,
+      'targetWeight': targetWeight, // ⭐
       'height': height,
       'goal': goal?.name,
       'weeklyTarget': weeklyTarget,
@@ -204,6 +234,7 @@ class UserModel {
           ? DateTime.tryParse(map['birthday'] as String)
           : null,
       initialWeight: (map['initialWeight'] as num?)?.toDouble(),
+      targetWeight: (map['targetWeight'] as num?)?.toDouble(), // ⭐
       height: (map['height'] as num?)?.toDouble(),
       goal: FitnessGoal.fromString(map['goal'] as String?),
       weeklyTarget: (map['weeklyTarget'] as num?)?.toInt(),
@@ -218,6 +249,7 @@ class UserModel {
     Gender? gender,
     DateTime? birthday,
     double? initialWeight,
+    double? targetWeight, // ⭐
     double? height,
     FitnessGoal? goal,
     int? weeklyTarget,
@@ -226,6 +258,7 @@ class UserModel {
     String? localImagePath,
     bool clearProfileImage = false,
     bool clearLocalImage = false,
+    bool clearTargetWeight = false, // ⭐
   }) {
     return UserModel(
       uid: uid,
@@ -235,6 +268,7 @@ class UserModel {
       gender: gender ?? this.gender,
       birthday: birthday ?? this.birthday,
       initialWeight: initialWeight ?? this.initialWeight,
+      targetWeight: clearTargetWeight ? null : (targetWeight ?? this.targetWeight), // ⭐
       height: height ?? this.height,
       goal: goal ?? this.goal,
       weeklyTarget: weeklyTarget ?? this.weeklyTarget,
