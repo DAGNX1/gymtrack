@@ -19,6 +19,9 @@ class DatabaseService {
   factory DatabaseService() => _instance;
   DatabaseService._internal();
 
+  // ⭐ Database version - زود الرقم ده لو ضفت column جديد
+  static const int _dbVersion = 17;
+
   Future<Database> get database async {
     _database ??= await _initDB();
     return _database!;
@@ -28,27 +31,86 @@ class DatabaseService {
     final path = join(await getDatabasesPath(), 'gymtrack.db');
     return await openDatabase(
       path,
-      version: 15,
+      version: _dbVersion,
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
+      onOpen: _onDatabaseOpen,
     );
+  }
+
+  /// ⭐ يتنفذ كل ما الـ database يفتح - يتأكد إن كل الـ columns موجودة
+  Future<void> _onDatabaseOpen(Database db) async {
+    debugPrint('📂 Database opened, verifying schema...');
+    await _ensureUserColumns(db);
+  }
+
+  /// ⭐ يتأكد إن كل الـ columns موجودة في جدول users
+  Future<void> _ensureUserColumns(Database db) async {
+    try {
+      final tableInfo = await db.rawQuery("PRAGMA table_info(users)");
+      final existingColumns =
+      tableInfo.map((col) => col['name'] as String).toSet();
+
+      // الأعمدة المطلوبة
+      final requiredColumns = {
+        'targetWeight': 'REAL',
+      };
+
+      for (final entry in requiredColumns.entries) {
+        if (!existingColumns.contains(entry.key)) {
+          try {
+            await db.execute(
+                'ALTER TABLE users ADD COLUMN ${entry.key} ${entry.value}');
+            debugPrint('✅ Added missing column: ${entry.key}');
+          } catch (e) {
+            debugPrint('⚠️ Could not add ${entry.key}: $e');
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ Error verifying columns: $e');
+    }
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     debugPrint('🔄 Upgrading DB from $oldVersion to $newVersion');
 
+    // ⭐ Version 17: Smart column verification
+    if (oldVersion < 17) {
+      await _ensureUserColumns(db);
+    }
+
+    // Version 16: targetWeight
+    if (oldVersion < 16) {
+      try {
+        await db.execute('ALTER TABLE users ADD COLUMN targetWeight REAL');
+        debugPrint('✅ Added targetWeight column');
+      } catch (e) {
+        debugPrint('⚠️ targetWeight: $e');
+      }
+    }
+
+    // Version 15: day_plans isSynced
     if (oldVersion < 15) {
       try {
         await db.execute(
             'ALTER TABLE day_plans ADD COLUMN isSynced INTEGER DEFAULT 0');
-      } catch (e) { debugPrint('⚠️ $e'); }
+      } catch (e) {
+        debugPrint('⚠️ $e');
+      }
     }
+
+    // Version 14: custom_exercises isSynced
     if (oldVersion < 14) {
       try {
         await db.execute(
             'ALTER TABLE custom_exercises ADD COLUMN isSynced INTEGER DEFAULT 0');
-      } catch (e) { debugPrint('⚠️ $e'); }
+      } catch (e) {
+        debugPrint('⚠️ $e');
+      }
     }
+
+    // Version 13: workout_templates
     if (oldVersion < 13) {
       try {
         final tables = await db.rawQuery(
@@ -68,87 +130,119 @@ class DatabaseService {
           await db.execute(
               'ALTER TABLE workout_templates ADD COLUMN isSynced INTEGER DEFAULT 0');
         }
-      } catch (e) { debugPrint('⚠️ $e'); }
+      } catch (e) {
+        debugPrint('⚠️ $e');
+      }
     }
+
+    // Version 11: workouts isDraft
     if (oldVersion < 11) {
       try {
         await db.execute(
             'ALTER TABLE workouts ADD COLUMN isDraft INTEGER DEFAULT 0');
-      } catch (e) { debugPrint('⚠️ $e'); }
-    }
-    if (oldVersion < 10) {
-      try {
-        await db.execute('DROP TABLE IF EXISTS users');
-        await db.execute('''
-          CREATE TABLE users (
-            uid TEXT PRIMARY KEY, email TEXT NOT NULL, createdAt TEXT NOT NULL,
-            username TEXT NOT NULL, gender TEXT, birthday TEXT,
-            initialWeight REAL, height REAL, goal TEXT, weeklyTarget INTEGER,
-            language TEXT DEFAULT 'arabic', profileImageUrl TEXT,
-            localImagePath TEXT, updatedAt TEXT NOT NULL
-          )
-        ''');
-      } catch (e) { debugPrint('⚠️ $e'); }
+      } catch (e) {
+        debugPrint('⚠️ $e');
+      }
     }
   }
 
   Future<void> _createTables(Database db, int version) async {
+    debugPrint('🆕 Creating tables for fresh install');
+
+    // ⭐ Users table - مع كل الأعمدة المطلوبة
     await db.execute('''
       CREATE TABLE users (
-        uid TEXT PRIMARY KEY, email TEXT NOT NULL, createdAt TEXT NOT NULL,
-        username TEXT NOT NULL, gender TEXT, birthday TEXT,
-        initialWeight REAL, height REAL, goal TEXT, weeklyTarget INTEGER,
-        language TEXT DEFAULT 'arabic', profileImageUrl TEXT,
-        localImagePath TEXT, updatedAt TEXT NOT NULL
+        uid TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        username TEXT NOT NULL,
+        gender TEXT,
+        birthday TEXT,
+        initialWeight REAL,
+        targetWeight REAL,
+        height REAL,
+        goal TEXT,
+        weeklyTarget INTEGER,
+        language TEXT DEFAULT 'arabic',
+        profileImageUrl TEXT,
+        localImagePath TEXT,
+        updatedAt TEXT NOT NULL
       )
     ''');
 
     await db.execute('''
       CREATE TABLE workouts (
-        id TEXT PRIMARY KEY, userId TEXT NOT NULL, date TEXT NOT NULL,
-        workoutName TEXT NOT NULL, exercises TEXT NOT NULL,
-        durationMinutes INTEGER NOT NULL, notes TEXT,
-        isSynced INTEGER DEFAULT 0, isDraft INTEGER DEFAULT 0
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        date TEXT NOT NULL,
+        workoutName TEXT NOT NULL,
+        exercises TEXT NOT NULL,
+        durationMinutes INTEGER NOT NULL,
+        notes TEXT,
+        isSynced INTEGER DEFAULT 0,
+        isDraft INTEGER DEFAULT 0
       )
     ''');
 
     await db.execute('''
       CREATE TABLE body_weights (
-        id TEXT PRIMARY KEY, userId TEXT NOT NULL, weight REAL NOT NULL,
-        date TEXT NOT NULL, notes TEXT, isSynced INTEGER DEFAULT 0
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        weight REAL NOT NULL,
+        date TEXT NOT NULL,
+        notes TEXT,
+        isSynced INTEGER DEFAULT 0
       )
     ''');
 
     await db.execute('''
       CREATE TABLE day_plans (
-        id TEXT PRIMARY KEY, userId TEXT NOT NULL, dayOfWeek INTEGER NOT NULL,
-        dayName TEXT NOT NULL, workoutName TEXT NOT NULL,
-        isRestDay INTEGER DEFAULT 0, exercises TEXT NOT NULL,
-        updatedAt TEXT NOT NULL, postponedToDay INTEGER,
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        dayOfWeek INTEGER NOT NULL,
+        dayName TEXT NOT NULL,
+        workoutName TEXT NOT NULL,
+        isRestDay INTEGER DEFAULT 0,
+        exercises TEXT NOT NULL,
+        updatedAt TEXT NOT NULL,
+        postponedToDay INTEGER,
         isSynced INTEGER DEFAULT 0
       )
     ''');
 
     await db.execute('''
       CREATE TABLE workout_templates (
-        id TEXT PRIMARY KEY, userId TEXT NOT NULL, name TEXT NOT NULL,
-        description TEXT, colorHex TEXT DEFAULT '#1E88E5',
-        icon TEXT DEFAULT '💪', exercises TEXT NOT NULL,
-        createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
-        lastUsedAt TEXT, timesUsed INTEGER DEFAULT 0,
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        colorHex TEXT DEFAULT '#1E88E5',
+        icon TEXT DEFAULT '💪',
+        exercises TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL,
+        lastUsedAt TEXT,
+        timesUsed INTEGER DEFAULT 0,
         isSynced INTEGER DEFAULT 0
       )
     ''');
 
     await db.execute('''
-      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
     ''');
 
     await db.execute('''
       CREATE TABLE custom_exercises (
-        id TEXT PRIMARY KEY, userId TEXT NOT NULL,
-        exerciseName TEXT NOT NULL, muscleGroup TEXT NOT NULL,
-        notes TEXT, createdAt TEXT NOT NULL, isSynced INTEGER DEFAULT 0
+        id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        exerciseName TEXT NOT NULL,
+        muscleGroup TEXT NOT NULL,
+        notes TEXT,
+        createdAt TEXT NOT NULL,
+        isSynced INTEGER DEFAULT 0
       )
     ''');
 
@@ -160,23 +254,36 @@ class DatabaseService {
     await db.execute('CREATE INDEX idx_day_plans_user ON day_plans(userId)');
     await db.execute('CREATE INDEX idx_custom_exercises_user ON custom_exercises(userId)');
     await db.execute('CREATE INDEX idx_templates_user ON workout_templates(userId)');
+
+    debugPrint('✅ All tables created successfully');
   }
 
   // ═══════════════════════ Users ═══════════════════════
 
   Future<void> saveUserLocally(UserModel user) async {
-    final db = await database;
-    final map = user.toMap();
-    map['updatedAt'] = DateTime.now().toIso8601String();
-    await db.insert('users', map, conflictAlgorithm: ConflictAlgorithm.replace);
+    try {
+      final db = await database;
+      final map = user.toMap();
+      map['updatedAt'] = DateTime.now().toIso8601String();
+      await db.insert('users', map, conflictAlgorithm: ConflictAlgorithm.replace);
+      debugPrint('✅ User saved locally: ${user.uid}');
+    } catch (e) {
+      debugPrint('❌ Error saving user locally: $e');
+      rethrow;
+    }
   }
 
   Future<UserModel?> getLocalUser(String uid) async {
-    final db = await database;
-    final maps = await db.query('users',
-        where: 'uid = ?', whereArgs: [uid], limit: 1);
-    if (maps.isEmpty) return null;
-    return UserModel.fromMap(maps.first);
+    try {
+      final db = await database;
+      final maps = await db.query('users',
+          where: 'uid = ?', whereArgs: [uid], limit: 1);
+      if (maps.isEmpty) return null;
+      return UserModel.fromMap(maps.first);
+    } catch (e) {
+      debugPrint('❌ Error getting local user: $e');
+      return null;
+    }
   }
 
   Future<void> uploadUser(UserModel user) async {
@@ -192,6 +299,7 @@ class DatabaseService {
       if (!doc.exists || doc.data() == null) return null;
       return UserModel.fromMap(doc.data()!);
     } catch (e) {
+      debugPrint('❌ Error fetching from Firestore: $e');
       return null;
     }
   }
@@ -513,8 +621,7 @@ class DatabaseService {
     return maps.map((map) => CustomExercise.fromMap(map)).toList();
   }
 
-  Future<List<CustomExercise>> getUnsyncedCustomExercises(
-      String userId) async {
+  Future<List<CustomExercise>> getUnsyncedCustomExercises(String userId) async {
     final db = await database;
     final maps = await db.query('custom_exercises',
         where: 'userId = ? AND isSynced = 0', whereArgs: [userId]);
@@ -571,8 +678,6 @@ class DatabaseService {
     await db.delete('workout_templates',
         where: 'userId = ?', whereArgs: [userId]);
   }
-
-  // ═══════════════════════ Helper ═══════════════════════
 
   Future<void> _tryDeleteFromFirestore(String path) async {
     try {

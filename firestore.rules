@@ -1,0 +1,148 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidSize() {
+      return request.resource.size() < 1048576;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isString(field) {
+      return field is string && field.size() > 0 && field.size() < 500;
+    }
+
+    function isValidNumber(field) {
+      return field is number && field > 0;
+    }
+
+    function notChangingImmutableFields() {
+      return request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$');
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && isValidSize()
+        && hasRequiredFields(['uid', 'email', 'createdAt', 'username'])
+        && request.resource.data.uid == userId
+        && isValidEmail(request.resource.data.email);
+
+      allow update: if isOwner(userId)
+        && isValidSize()
+        && notChangingImmutableFields();
+
+      allow delete: if isOwner(userId);
+
+      match /workouts/{workoutId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidSize()
+          && hasRequiredFields(['id', 'userId', 'date', 'workoutName', 'exercises'])
+          && request.resource.data.userId == userId
+          && isString(request.resource.data.workoutName);
+
+        allow update: if isOwner(userId)
+          && isValidSize()
+          && request.resource.data.userId == userId;
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /bodyWeights/{weightId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidSize()
+          && hasRequiredFields(['id', 'userId', 'weight', 'date'])
+          && request.resource.data.userId == userId
+          && isValidNumber(request.resource.data.weight)
+          && request.resource.data.weight >= 20
+          && request.resource.data.weight <= 300;
+
+        allow update: if isOwner(userId)
+          && isValidSize()
+          && request.resource.data.userId == userId
+          && isValidNumber(request.resource.data.weight);
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /dayPlans/{planId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidSize()
+          && hasRequiredFields(['id', 'dayOfWeek', 'dayName'])
+          && request.resource.data.dayOfWeek is number
+          && request.resource.data.dayOfWeek >= 1
+          && request.resource.data.dayOfWeek <= 7;
+
+        allow update: if isOwner(userId) && isValidSize();
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /customExercises/{exerciseId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidSize()
+          && hasRequiredFields(['id', 'userId', 'exerciseName', 'muscleGroup'])
+          && request.resource.data.userId == userId
+          && isString(request.resource.data.exerciseName)
+          && isString(request.resource.data.muscleGroup);
+
+        allow update: if isOwner(userId)
+          && isValidSize()
+          && request.resource.data.userId == userId;
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /workoutTemplates/{templateId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidSize()
+          && hasRequiredFields(['id', 'userId', 'name', 'exercises'])
+          && request.resource.data.userId == userId
+          && isString(request.resource.data.name);
+
+        allow update: if isOwner(userId)
+          && isValidSize()
+          && request.resource.data.userId == userId;
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /profile/{document=**} {
+        allow read: if isOwner(userId);
+        allow write: if isOwner(userId) && isValidSize();
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -361,12 +361,87 @@ class _ManageExercisesScreenState extends State<ManageExercisesScreen> {
                 final widgets = _buildExerciseList(provider);
 
                 if (widgets.isEmpty) {
-                  return EmptyState(
-                    icon: Icons.search_off,
-                    title: 'مفيش تمارين',
-                    message: 'جرب فلتر تاني أو أضف تمرين جديد',
-                    actionLabel: 'إضافة تمرين',
-                    onAction: _addNewExercise,
+                  // ⭐ لو في search query → "مفيش نتائج"
+                  if (_searchQuery.isNotEmpty) {
+                    return EmptyState(
+                      icon: Icons.search_off,
+                      title: 'مفيش نتائج',
+                      message: 'جرب اسم تاني',
+                      actionLabel: 'إضافة تمرين جديد',
+                      onAction: _addNewExercise,
+                    );
+                  }
+
+                  // ⭐ لو فلتر معين → "مفيش تمارين في العضلة دي"
+                  if (_selectedMuscle != null) {
+                    return EmptyState(
+                      icon: Icons.fitness_center,
+                      title: 'مفيش تمارين لعضلة "$_selectedMuscle"',
+                      message: 'ابدأ بإضافة تمرينك الأول',
+                      actionLabel: 'إضافة تمرين',
+                      onAction: _addNewExercise,
+                    );
+                  }
+
+                  // ⭐ مفيش تمارين خالص → Welcome message
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 120, height: 120,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppTheme.primaryColor.withAlpha(77),
+                                  AppTheme.secondaryColor.withAlpha(77),
+                                ],
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.fitness_center,
+                              size: 60,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          const Text(
+                            'ابدأ ببناء قائمة تمارينك! 💪',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'أضف التمارين اللي بتعملها\nمثلاً: بنش بريس، سكوات، ديد ليفت',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppTheme.textSecondary,
+                              height: 1.6,
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+                          ElevatedButton.icon(
+                            onPressed: _addNewExercise,
+                            icon: const Icon(Icons.add),
+                            label: const Text('أضف أول تمرين'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primaryColor,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 32,
+                                vertical: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 }
 

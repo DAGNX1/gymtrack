@@ -1,8 +1,11 @@
 import '../models/workout_session_model.dart';
 import '../models/body_weight_model.dart';
+import '../models/user_model.dart';
 
 class StatisticsService {
   const StatisticsService();
+
+  // ═══════════════════════ Overview ═══════════════════════
 
   OverviewStats calculateOverview(List<WorkoutSession> workouts) {
     if (workouts.isEmpty) return OverviewStats.empty();
@@ -37,6 +40,8 @@ class StatisticsService {
       longestStreak: streak.longest,
     );
   }
+
+  // ═══════════════════════ PRs ═══════════════════════
 
   List<PersonalRecord> calculatePRs(List<WorkoutSession> workouts) {
     final Map<String, PersonalRecord> prs = {};
@@ -75,32 +80,7 @@ class StatisticsService {
     return prList;
   }
 
-  List<ExerciseProgressPoint> getExerciseProgress(
-      List<WorkoutSession> workouts,
-      String exerciseName,
-      ) {
-    final List<ExerciseProgressPoint> points = [];
-
-    for (final workout in workouts) {
-      for (final exercise in workout.exercises) {
-        if (exercise.exerciseName == exerciseName && exercise.sets.isNotEmpty) {
-          final maxWeight = exercise.sets
-              .map((s) => s.weight)
-              .reduce((a, b) => a > b ? a : b);
-          points.add(ExerciseProgressPoint(
-            date: workout.date,
-            maxWeight: maxWeight,
-            totalVolume: exercise.totalVolume,
-            totalSets: exercise.sets.length,
-            totalReps: exercise.totalReps,
-          ));
-        }
-      }
-    }
-
-    points.sort((a, b) => a.date.compareTo(b.date));
-    return points;
-  }
+  // ═══════════════════════ Body Weight ═══════════════════════
 
   BodyWeightStats calculateBodyWeightStats(List<BodyWeight> weights) {
     if (weights.isEmpty) return BodyWeightStats.empty();
@@ -142,90 +122,114 @@ class StatisticsService {
     );
   }
 
-  List<SmartInsight> generateInsights({
-    required List<WorkoutSession> workouts,
-    required List<BodyWeight> bodyWeights,
-    required OverviewStats overview,
-    required List<PersonalRecord> prs,
+  // ═══════════════════════ ⭐ BMI Analysis ═══════════════════════
+
+  /// تحليل BMI شامل
+  BMIAnalysis? analyzeBMI({
+    required UserModel user,
+    required double currentWeight,
   }) {
-    final List<SmartInsight> insights = [];
+    if (user.height == null || user.height! <= 0) return null;
 
-    if (overview.currentStreak > 0) {
-      insights.add(SmartInsight(
-        icon: '🔥',
-        title: '${overview.currentStreak} أيام متتالية!',
-        description: 'استمر كده وما توقفش',
-        type: InsightType.positive,
-      ));
+    final bmi = user.calculateBMI(currentWeight);
+    if (bmi == null) return null;
+
+    final category = user.getBMICategory(bmi);
+    final idealRange = user.idealWeightRange;
+    final advice = user.getWeightAdvice(currentWeight);
+
+    final BMIStatus status;
+    if (bmi < 18.5) {
+      status = BMIStatus.underweight;
+    } else if (bmi < 25) {
+      status = BMIStatus.normal;
+    } else if (bmi < 30) {
+      status = BMIStatus.overweight;
+    } else {
+      status = BMIStatus.obese;
     }
 
-    if (overview.thisWeekWorkouts >= 3) {
-      insights.add(SmartInsight(
-        icon: '💪',
-        title: 'أسبوع ممتاز!',
-        description: '${overview.thisWeekWorkouts} تمارين هذا الأسبوع',
-        type: InsightType.positive,
-      ));
-    } else if (overview.thisWeekWorkouts == 0 && workouts.isNotEmpty) {
-      insights.add(SmartInsight(
-        icon: '⚠️',
-        title: 'مفيش تمارين الأسبوع ده',
-        description: 'حاول تتمرن مرة واحدة على الأقل',
-        type: InsightType.warning,
-      ));
+    return BMIAnalysis(
+      bmi: bmi,
+      category: category,
+      status: status,
+      idealMinWeight: idealRange?.min ?? 0,
+      idealMaxWeight: idealRange?.max ?? 0,
+      advice: advice ?? '',
+      currentWeight: currentWeight,
+    );
+  }
+
+  // ═══════════════════════ ⭐ Goal Tracking ═══════════════════════
+
+  /// تتبع التقدم نحو الهدف
+  GoalProgress? analyzeGoal({
+    required UserModel user,
+    required double currentWeight,
+    required List<BodyWeight> weights,
+  }) {
+    if (user.targetWeight == null || user.initialWeight == null) {
+      return null;
     }
 
-    final newPRs = prs.where((pr) => pr.isNew).toList();
-    for (final pr in newPRs.take(2)) {
-      insights.add(SmartInsight(
-        icon: '🏆',
-        title: 'PR جديد في ${pr.exerciseName}!',
-        description: '${pr.maxWeight} كجم × ${pr.maxWeightReps} reps',
-        type: InsightType.achievement,
-      ));
-    }
+    final target = user.targetWeight!;
+    final initial = user.initialWeight!;
+    final current = currentWeight;
 
-    if (overview.totalVolume > 10000) {
-      insights.add(SmartInsight(
-        icon: '🏋️',
-        title:
-        'رفعت أكتر من ${(overview.totalVolume / 1000).toStringAsFixed(1)} طن!',
-        description: 'إجمالي الأوزان اللي رفعتها',
-        type: InsightType.milestone,
-      ));
-    }
+    // الفرق الكلي المطلوب
+    final totalChange = (target - initial).abs();
+    if (totalChange == 0) return null;
 
-    if (bodyWeights.length >= 2) {
-      final stats = calculateBodyWeightStats(bodyWeights);
-      if (stats.weeklyChange < 0) {
-        insights.add(SmartInsight(
-          icon: '📉',
-          title:
-          'وزنك نقص ${stats.weeklyChange.abs().toStringAsFixed(1)} كجم هذا الأسبوع',
-          description: 'استمر!',
-          type: InsightType.positive,
-        ));
-      } else if (stats.weeklyChange > 1) {
-        insights.add(SmartInsight(
-          icon: '📈',
-          title: 'وزنك زاد ${stats.weeklyChange.toStringAsFixed(1)} كجم',
-          description: 'راقب نظامك الغذائي',
-          type: InsightType.warning,
-        ));
+    // الفرق اللي تم
+    final achieved = (initial - current).abs();
+    final remaining = (current - target).abs();
+
+    // النسبة المئوية
+    double progress = (achieved / totalChange).clamp(0.0, 1.0);
+
+    // تحديد الاتجاه
+    final GoalDirection direction =
+    target > initial ? GoalDirection.gain : GoalDirection.lose;
+
+    // هل وصل للهدف؟
+    final bool achieved_ = (direction == GoalDirection.lose && current <= target) ||
+        (direction == GoalDirection.gain && current >= target);
+
+    // التوقع: كم أسبوع متبقي؟
+    int? weeksToGoal;
+    if (weights.length >= 2 && !achieved_) {
+      final sorted = List<BodyWeight>.from(weights)
+        ..sort((a, b) => a.date.compareTo(b.date));
+
+      // متوسط التغيير الأسبوعي
+      final firstDate = sorted.first.date;
+      final lastDate = sorted.last.date;
+      final daysDiff = lastDate.difference(firstDate).inDays;
+
+      if (daysDiff > 0) {
+        final weightChange =
+        (sorted.last.weight - sorted.first.weight).abs();
+        final weeklyRate = (weightChange / daysDiff) * 7;
+
+        if (weeklyRate > 0) {
+          weeksToGoal = (remaining / weeklyRate).ceil();
+        }
       }
     }
 
-    if (insights.isEmpty) {
-      insights.add(SmartInsight(
-        icon: '💡',
-        title: 'ابدأ تمارينك!',
-        description: 'سجل تمارينك عشان نبدأ نحللها',
-        type: InsightType.info,
-      ));
-    }
-
-    return insights;
+    return GoalProgress(
+      initialWeight: initial,
+      currentWeight: current,
+      targetWeight: target,
+      remaining: remaining,
+      progress: progress,
+      direction: direction,
+      isAchieved: achieved_,
+      weeksToGoal: weeksToGoal,
+    );
   }
+
+  // ═══════════════════════ Streak ═══════════════════════
 
   _StreakResult _calculateStreak(List<WorkoutSession> workouts) {
     if (workouts.isEmpty) return _StreakResult(current: 0, longest: 0);
@@ -305,20 +309,6 @@ class StatisticsService {
 
     return longestStreak;
   }
-
-  Map<String, int> getMuscleDistribution(List<WorkoutSession> workouts) {
-    final Map<String, int> distribution = {};
-    for (final workout in workouts) {
-      for (final exercise in workout.exercises) {
-        distribution.update(
-          exercise.muscleGroup,
-              (count) => count + 1,
-          ifAbsent: () => 1,
-        );
-      }
-    }
-    return distribution;
-  }
 }
 
 // ═══════════════════════ Stats Models ═══════════════════════
@@ -375,22 +365,6 @@ class PersonalRecord {
   });
 }
 
-class ExerciseProgressPoint {
-  final DateTime date;
-  final double maxWeight;
-  final double totalVolume;
-  final int totalSets;
-  final int totalReps;
-
-  const ExerciseProgressPoint({
-    required this.date,
-    required this.maxWeight,
-    required this.totalVolume,
-    required this.totalSets,
-    required this.totalReps,
-  });
-}
-
 class BodyWeightStats {
   final double currentWeight;
   final double startWeight;
@@ -421,20 +395,63 @@ class BodyWeightStats {
   );
 }
 
-enum InsightType { positive, warning, achievement, milestone, info }
+// ⭐ BMI Analysis
+enum BMIStatus { underweight, normal, overweight, obese }
 
-class SmartInsight {
-  final String icon;
-  final String title;
-  final String description;
-  final InsightType type;
+class BMIAnalysis {
+  final double bmi;
+  final String category;
+  final BMIStatus status;
+  final double idealMinWeight;
+  final double idealMaxWeight;
+  final String advice;
+  final double currentWeight;
 
-  const SmartInsight({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.type,
+  const BMIAnalysis({
+    required this.bmi,
+    required this.category,
+    required this.status,
+    required this.idealMinWeight,
+    required this.idealMaxWeight,
+    required this.advice,
+    required this.currentWeight,
   });
+
+  bool get isUnderweight => status == BMIStatus.underweight;
+  bool get isNormal => status == BMIStatus.normal;
+  bool get isOverweight => status == BMIStatus.overweight;
+  bool get isObese => status == BMIStatus.obese;
+}
+
+// ⭐ Goal Progress
+enum GoalDirection { lose, gain }
+
+class GoalProgress {
+  final double initialWeight;
+  final double currentWeight;
+  final double targetWeight;
+  final double remaining;
+  final double progress;
+  final GoalDirection direction;
+  final bool isAchieved;
+  final int? weeksToGoal;
+
+  const GoalProgress({
+    required this.initialWeight,
+    required this.currentWeight,
+    required this.targetWeight,
+    required this.remaining,
+    required this.progress,
+    required this.direction,
+    required this.isAchieved,
+    this.weeksToGoal,
+  });
+
+  String get directionText =>
+      direction == GoalDirection.lose ? 'فقدان' : 'كسب';
+
+  String get directionEmoji =>
+      direction == GoalDirection.lose ? '📉' : '📈';
 }
 
 class _StreakResult {

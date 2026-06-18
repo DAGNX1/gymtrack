@@ -290,13 +290,19 @@ class SyncService extends ChangeNotifier {
   // ═══════════════════════ Retry ═══════════════════════
 
   /// محاولتين لكل عنصر
+  /// محاولتين لكل عنصر مع طباعة الأخطاء التفصيلية
   Future<bool> _trySync(Future<void> Function() op) async {
     for (int i = 1; i <= 2; i++) {
       try {
         await op();
+        debugPrint('✅ Upload success (attempt $i)');
         return true;
-      } catch (e) {
-        if (i < 2) await Future.delayed(const Duration(seconds: 1));
+      } catch (e, stack) {
+        debugPrint('❌ Upload FAILED (attempt $i): $e');
+        debugPrint('Stack: $stack');
+        if (i < 2) {
+          await Future.delayed(const Duration(seconds: 1));
+        }
       }
     }
     return false;

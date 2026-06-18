@@ -1,1 +1,25 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"gymtrack-app-2026","appId":"1:289639455320:android:af6d511ec5789779d5482d","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"gymtrack-app-2026","configurations":{"android":"1:289639455320:android:af6d511ec5789779d5482d"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "gymtrack-app-2026",
+          "appId": "1:289639455320:android:af6d511ec5789779d5482d",
+          "fileOutput": "android/app/google-services.json"
+        },
+        "dart": {
+          "lib/firebase_options.dart": {
+            "projectId": "gymtrack-app-2026",
+            "configurations": {
+              "android": "1:289639455320:android:af6d511ec5789779d5482d"
+            }
+          }
+        }
+      }
+    }
+  }
+}
